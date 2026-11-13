@@ -9,8 +9,9 @@ import { listenToOllamaChat, startOllamaChat, stopGeneration } from "../services
 import { listenToMlxChat, startMlxChat } from "../services/mlx";
 import { listenToOpenAiChat, startOpenAiChat } from "../services/openai";
 import { searchWeb, type SearchResult } from "../services/web";
-import { parseComparisonJudgeResponse, type ComparisonScore } from "../services/comparison";
+import { parseComparisonJudgeResponse } from "../services/comparison";
 import { retrieveDocumentContext } from "../services/documents";
+import { useComparison } from "./useComparison";
 import { useConversations } from "./useConversations";
 import { useDocuments } from "./useDocuments";
 import { useGenerationSettings } from "./useGenerationSettings";
@@ -40,17 +41,6 @@ export function useAppController() {
     provider,
     availableModels,
   } = useProviders();
-  const [comparisonMode, setComparisonMode] = useState(false);
-  const [comparisonProvider, setComparisonProvider] = useState<Provider>("mlx");
-  const [comparisonModel, setComparisonModel] = useState("");
-  const [comparisonResults, setComparisonResults] = useState<
-    Array<{ label: string; content: string }>
-  >([]);
-  const [judgeProvider, setJudgeProvider] = useState<Provider>(selectedProvider);
-  const [judgeModel, setJudgeModel] = useState("");
-  const [synthesis, setSynthesis] = useState("");
-  const [comparisonScores, setComparisonScores] = useState<ComparisonScore[] | null>(null);
-  const [synthesisError, setSynthesisError] = useState("");
   const {
     generationConfig,
     setGenerationConfig,
@@ -101,6 +91,41 @@ export function useAppController() {
   const [metrics, setMetrics] = useState<GenerationMetrics | null>(null);
   const [metricHistory, setMetricHistory] = useState<GenerationMetric[]>([]);
   const [generating, setGenerating] = useState(false);
+  const requestIdRef = useRef("");
+  const {
+    comparisonMode,
+    setComparisonMode,
+    comparisonProvider,
+    setComparisonProvider,
+    comparisonModel,
+    setComparisonModel,
+    comparisonResults,
+    setComparisonResults,
+    judgeProvider,
+    setJudgeProvider,
+    judgeModel,
+    setJudgeModel,
+    synthesis,
+    setSynthesis,
+    comparisonScores,
+    setComparisonScores,
+    synthesisError,
+    setSynthesisError,
+    comparisonRequestsRef,
+    synthesisRequestRef,
+    synthesisBufferRef,
+    autoScoredComparisonRef,
+    synthesizeComparison,
+    synthesizeComparisonRef,
+  } = useComparison({
+    selectedProvider,
+    selectedModel,
+    config,
+    generationOptions,
+    generating,
+    setGenerating,
+    requestIdRef,
+  });
   const {
     conversationSearch,
     setConversationSearch,
@@ -133,12 +158,7 @@ export function useAppController() {
       setView("chat");
     },
   });
-  const requestIdRef = useRef("");
-  const comparisonRequestsRef = useRef(new Map<string, number>());
   const requestMetricsRef = useRef(new Map<string, { provider: Provider; model: string }>());
-  const synthesisRequestRef = useRef("");
-  const synthesisBufferRef = useRef("");
-  const autoScoredComparisonRef = useRef("");
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -326,7 +346,16 @@ export function useAppController() {
       if (frame) cancelAnimationFrame(frame);
       cleanup.then((unlisteners) => unlisteners.forEach((unlisten) => unlisten()));
     };
-  }, []);
+    // All dependencies are stable (refs and useState setters): listeners are registered once.
+  }, [
+    comparisonRequestsRef,
+    setComparisonResults,
+    setComparisonScores,
+    setSynthesis,
+    setSynthesisError,
+    synthesisBufferRef,
+    synthesisRequestRef,
+  ]);
 
   useEffect(() => {
     const matching = generationPresets.find(
@@ -491,95 +520,6 @@ export function useAppController() {
     setChatMessages(base);
     void sendMessage(undefined, lastUser.item.content, base);
   }
-
-  async function synthesizeComparison() {
-    const model = judgeModel || (judgeProvider === selectedProvider ? selectedModel : "");
-    if (comparisonResults.length !== 2 || !model || generating) return;
-    const requestId = crypto.randomUUID();
-    const prompt = `Tu es un juge impartial. Compare ces deux réponses au même sujet et évalue chacune, puis donne une synthèse libre concise en français.
-Réponds UNIQUEMENT avec un objet JSON valide (sans markdown) selon exactement ce schéma :
-{"synthesis":"conclusion libre en français","scores":[{"accuracy":0,"length_relevance":0,"sources":0,"hallucination_risk":0},{"accuracy":0,"length_relevance":0,"sources":0,"hallucination_risk":0}]}
-Le tableau scores doit contenir exactement deux objets, dans le même ordre que les réponses. Les scores sont de 0 à 10. accuracy = exactitude factuelle, length_relevance = longueur et pertinence, sources = qualité et présence des sources, hallucination_risk = risque d’affirmations inventées (10 = risque élevé).
-
-Réponse 1 (${comparisonResults[0].label}):
-${comparisonResults[0].content}
-
-Réponse 2 (${comparisonResults[1].label}):
-${comparisonResults[1].content}`;
-    synthesisRequestRef.current = requestId;
-    requestIdRef.current = requestId;
-    comparisonRequestsRef.current.clear();
-    setSynthesis("");
-    setComparisonScores(null);
-    setSynthesisError("");
-    synthesisBufferRef.current = "";
-    setGenerating(true);
-    try {
-      if (judgeProvider === "ollama")
-        await startOllamaChat(
-          model,
-          [{ role: "user", content: prompt }],
-          requestId,
-          config.ollamaUrl,
-          generationOptions,
-        );
-      else if (judgeProvider === "mlx")
-        await startMlxChat(
-          model,
-          [{ role: "user", content: prompt }],
-          requestId,
-          config.mlxUrl,
-          generationOptions,
-        );
-      else
-        await startOpenAiChat(
-          model,
-          [{ role: "user", content: prompt }],
-          requestId,
-          config.openaiUrl,
-          config.openaiKey,
-          generationOptions,
-        );
-    } catch (error) {
-      setSynthesis(`Error: ${String(error)}`);
-      setGenerating(false);
-      synthesisRequestRef.current = "";
-    }
-  }
-
-  // Always points at the latest closure so the auto-scoring effect needn't depend on it.
-  const synthesizeComparisonRef = useRef(synthesizeComparison);
-  synthesizeComparisonRef.current = synthesizeComparison;
-
-  // Score a completed comparison automatically, while keeping the button below
-  // available for retrying after a judge/provider error.
-  useEffect(() => {
-    if (
-      comparisonResults.length !== 2 ||
-      generating ||
-      synthesis ||
-      comparisonResults.some(
-        (result) => !result.content.trim() || result.content.startsWith("Error:"),
-      )
-    )
-      return;
-    const judge = judgeModel || (judgeProvider === selectedProvider ? selectedModel : "");
-    if (!judge) return;
-    const comparisonKey = comparisonResults
-      .map((result) => `${result.label}\n${result.content}`)
-      .join("\n---\n");
-    if (autoScoredComparisonRef.current === comparisonKey) return;
-    autoScoredComparisonRef.current = comparisonKey;
-    void synthesizeComparisonRef.current();
-  }, [
-    comparisonResults,
-    generating,
-    synthesis,
-    judgeModel,
-    judgeProvider,
-    selectedModel,
-    selectedProvider,
-  ]);
 
   return {
     view,
