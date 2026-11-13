@@ -2,6 +2,7 @@ use futures_util::StreamExt;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::HashSet;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 use tokio::sync::Mutex;
@@ -79,8 +80,10 @@ struct GenerationMetrics {
     prompt_eval_duration_ns: Option<u64>,
 }
 
+/// Ids of the generations currently streaming (several run at once in comparison mode).
+/// A generation stops as soon as its id is removed from the set.
 #[derive(Default)]
-pub struct GenerationState(pub Mutex<Option<String>>);
+pub struct GenerationState(pub Mutex<HashSet<String>>);
 
 #[derive(Debug, Deserialize)]
 struct TagsResponse {
@@ -226,7 +229,7 @@ pub async fn stop_ollama_generation(state: State<'_, GenerationState>) -> Result
 #[tauri::command]
 pub async fn stop_generation(state: State<'_, GenerationState>) -> Result<(), String> {
     let mut request = state.0.lock().await;
-    *request = None;
+    request.clear();
     Ok(())
 }
 
@@ -246,10 +249,9 @@ pub async fn ollama_chat(
 
     {
         let mut active_request = state.0.lock().await;
-        if active_request.is_some() {
-            return Err("Another generation is already running".to_string());
+        if !active_request.insert(request_id.clone()) {
+            return Err("This generation is already running".to_string());
         }
-        *active_request = Some(request_id.clone());
     }
 
     let result = stream_chat(
@@ -263,9 +265,7 @@ pub async fn ollama_chat(
     )
     .await;
     let mut active_request = state.0.lock().await;
-    if active_request.as_deref() == Some(request_id.as_str()) {
-        *active_request = None;
-    }
+    active_request.remove(request_id.as_str());
     if let Err(error) = &result {
         let _ = app.emit(
             "ollama://chat",
@@ -320,7 +320,7 @@ async fn stream_chat(
     let mut stream = response.bytes_stream();
     let mut buffer = String::new();
     while let Some(chunk) = stream.next().await {
-        if state.0.lock().await.as_deref() != Some(request_id.as_str()) {
+        if !state.0.lock().await.contains(request_id.as_str()) {
             break;
         }
         buffer.push_str(

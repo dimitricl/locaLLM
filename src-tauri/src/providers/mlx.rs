@@ -194,10 +194,9 @@ pub async fn mlx_chat(
     }
     {
         let mut active_request = state.0.lock().await;
-        if active_request.is_some() {
-            return Err("Another generation is already running".to_string());
+        if !active_request.insert(request_id.clone()) {
+            return Err("This generation is already running".to_string());
         }
-        *active_request = Some(request_id.clone());
     }
 
     let result = stream_chat(
@@ -211,9 +210,7 @@ pub async fn mlx_chat(
     )
     .await;
     let mut active_request = state.0.lock().await;
-    if active_request.as_deref() == Some(request_id.as_str()) {
-        *active_request = None;
-    }
+    active_request.remove(request_id.as_str());
     if let Err(error) = &result {
         let _ = app.emit(
             "mlx://chat",
@@ -290,7 +287,7 @@ async fn stream_chat(
     let mut buffer = String::new();
     let mut emitted_done = false;
     while let Some(chunk) = stream.next().await {
-        if state.0.lock().await.as_deref() != Some(request_id.as_str()) {
+        if !state.0.lock().await.contains(request_id.as_str()) {
             break;
         }
         buffer.push_str(

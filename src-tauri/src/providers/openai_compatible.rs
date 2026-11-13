@@ -140,10 +140,9 @@ pub async fn openai_chat(
     }
     {
         let mut active = state.0.lock().await;
-        if active.is_some() {
-            return Err("Another generation is already running".to_string());
+        if !active.insert(request_id.clone()) {
+            return Err("This generation is already running".to_string());
         }
-        *active = Some(request_id.clone());
     }
     let url = base_url
         .filter(|value| !value.trim().is_empty())
@@ -160,9 +159,7 @@ pub async fn openai_chat(
     )
     .await;
     let mut active = state.0.lock().await;
-    if active.as_deref() == Some(request_id.as_str()) {
-        *active = None;
-    }
+    active.remove(request_id.as_str());
     if let Err(error) = &result {
         let _ = app.emit(
             "openai://chat",
@@ -213,7 +210,7 @@ async fn stream_chat(
     let mut stream = response.bytes_stream();
     let mut buffer = String::new();
     while let Some(chunk) = stream.next().await {
-        if state.0.lock().await.as_deref() != Some(request_id.as_str()) {
+        if !state.0.lock().await.contains(request_id.as_str()) {
             break;
         }
         buffer.push_str(
