@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {} from "lucide-react";
 import {
   recordGenerationMetric,
@@ -6,26 +6,13 @@ import {
   type GenerationMetric,
 } from "../services/metrics";
 import {
-  chooseAndAuthorizeFile,
-  executeLocalCommand,
-  getLocalToolsConfig,
-  readLocalFile,
-  type LocalToolsConfig,
-} from "../services/secureTools";
-import {
   getOllamaStatus,
   listenToOllamaChat,
   startOllamaChat,
   stopGeneration,
   type OllamaStatus,
 } from "../services/ollama";
-import {
-  getMlxStatus,
-  listenToMlxChat,
-  startMlxChat,
-  type MlxStatus,
-  type GenerationOptions,
-} from "../services/mlx";
+import { getMlxStatus, listenToMlxChat, startMlxChat, type MlxStatus } from "../services/mlx";
 import {
   getOpenAiStatus,
   listenToOpenAiChat,
@@ -44,25 +31,14 @@ import {
 } from "../services/conversations";
 import { searchWeb, type SearchResult } from "../services/web";
 import { parseComparisonJudgeResponse, type ComparisonScore } from "../services/comparison";
-import {
-  deleteDocument,
-  extractDocumentText,
-  importDocument,
-  listDocuments,
-  retrieveDocumentContext,
-  type DocumentSummary,
-} from "../services/documents";
-import {
-  deleteGenerationPreset,
-  loadGenerationPresets,
-  saveGenerationPreset,
-  type GenerationPreset,
-} from "../services/generationPresets";
+import { retrieveDocumentContext } from "../services/documents";
+import { useDocuments } from "./useDocuments";
+import { useGenerationSettings } from "./useGenerationSettings";
+import { useLocalTools } from "./useLocalTools";
 import type {
   View,
   Provider,
   ProviderConfig,
-  GenerationConfig,
   Theme,
   ChatMessage,
   GenerationMetrics,
@@ -106,38 +82,50 @@ export function useAppController() {
           openaiKey: "",
         };
   });
-  const [generationConfig, setGenerationConfig] = useState<GenerationConfig>(() => {
-    const saved = localStorage.getItem("locallm-generation-config");
-    const parsed = saved ? (JSON.parse(saved) as GenerationConfig) : null;
-    return parsed
-      ? {
-          ...parsed,
-          topP: parsed.topP ?? 1,
-          presencePenalty: parsed.presencePenalty ?? 0,
-          frequencyPenalty: parsed.frequencyPenalty ?? 0,
-          seed: parsed.seed ?? null,
-          contextLength: parsed.contextLength ?? 4096,
-          maxTokens: parsed.maxTokens === 300 ? 800 : parsed.maxTokens,
-        }
-      : {
-          systemPrompt:
-            "Tu es un assistant technique spécialisé en informatique et réseaux. Réponds exclusivement en français. Sois précis et techniquement correct.",
-          temperature: 0,
-          maxTokens: 800,
-          topP: 1,
-          presencePenalty: 0,
-          frequencyPenalty: 0,
-          seed: null,
-          contextLength: 4096,
-          enableThinking: false,
-          webSearch: false,
-        };
-  });
-  const [generationPresets, setGenerationPresets] = useState<GenerationPreset[]>(() =>
-    loadGenerationPresets(),
-  );
-  const [selectedPresetId, setSelectedPresetId] = useState("");
-  const [presetName, setPresetName] = useState("");
+  const {
+    generationConfig,
+    setGenerationConfig,
+    generationPresets,
+    setGenerationPresets,
+    selectedPresetId,
+    setSelectedPresetId,
+    presetName,
+    setPresetName,
+    generationOptions,
+    applyPreset,
+    matchingPresets,
+    applySavedPreset,
+    saveAsGenerationPreset,
+    removeSelectedGenerationPreset,
+  } = useGenerationSettings(selectedProvider, selectedModel);
+  const {
+    dragActive,
+    setDragActive,
+    documents,
+    setDocuments,
+    selectedDocumentIds,
+    setSelectedDocumentIds,
+    documentError,
+    setDocumentError,
+    addDroppedFiles,
+    handleDocumentImport,
+    handleDocumentDelete,
+  } = useDocuments(setMessage);
+  const {
+    localTools,
+    setLocalTools,
+    selectedFiles,
+    setSelectedFiles,
+    toolCommand,
+    setToolCommand,
+    toolOutput,
+    setToolOutput,
+    toolError,
+    setToolError,
+    handleChooseLocalFile,
+    handleReadLocalFile,
+    handleRunLocalCommand,
+  } = useLocalTools();
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -145,90 +133,6 @@ export function useAppController() {
   const [reasoning, setReasoning] = useState("");
   const [metrics, setMetrics] = useState<GenerationMetrics | null>(null);
   const [metricHistory, setMetricHistory] = useState<GenerationMetric[]>([]);
-  const [dragActive, setDragActive] = useState(false);
-  const [documents, setDocuments] = useState<DocumentSummary[]>([]);
-  const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>(
-    () => JSON.parse(localStorage.getItem("locallm-selected-documents") ?? "[]") as string[],
-  );
-  const [documentError, setDocumentError] = useState("");
-  const [localTools, setLocalTools] = useState<LocalToolsConfig>({
-    file_access_enabled: true,
-    command_mode: "disabled",
-    allowed_commands: [],
-  });
-  const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
-  const [toolCommand, setToolCommand] = useState("");
-  const [toolOutput, setToolOutput] = useState("");
-  const [toolError, setToolError] = useState("");
-  const generationOptions: GenerationOptions = {
-    system_prompt: generationConfig.systemPrompt,
-    temperature: generationConfig.temperature,
-    max_tokens: generationConfig.maxTokens,
-    top_p: generationConfig.topP,
-    presence_penalty: generationConfig.presencePenalty,
-    frequency_penalty: generationConfig.frequencyPenalty,
-    seed: generationConfig.seed ?? undefined,
-    context_length: generationConfig.contextLength,
-    enable_thinking: generationConfig.enableThinking,
-  };
-  const applyPreset = (preset: "precise" | "creative" | "code") => {
-    const presets: Record<typeof preset, Partial<GenerationConfig>> = {
-      precise: {
-        temperature: 0.1,
-        topP: 0.9,
-        presencePenalty: 0,
-        frequencyPenalty: 0,
-        maxTokens: 800,
-      },
-      creative: {
-        temperature: 0.8,
-        topP: 0.95,
-        presencePenalty: 0.2,
-        frequencyPenalty: 0.1,
-        maxTokens: 1000,
-      },
-      code: {
-        temperature: 0.2,
-        topP: 0.9,
-        presencePenalty: 0,
-        frequencyPenalty: 0,
-        maxTokens: 1200,
-      },
-    };
-    const next = { ...generationConfig, ...presets[preset] };
-    setGenerationConfig(next);
-    localStorage.setItem("locallm-generation-config", JSON.stringify(next));
-  };
-  const matchingPresets = generationPresets.filter(
-    (preset) => preset.provider === selectedProvider && preset.model === selectedModel,
-  );
-  const applySavedPreset = (presetId: string) => {
-    setSelectedPresetId(presetId);
-    const preset = generationPresets.find((item) => item.id === presetId);
-    if (preset) {
-      setGenerationConfig(preset.config);
-      setPresetName(preset.name);
-    }
-  };
-  const saveAsGenerationPreset = () => {
-    const name = presetName.trim();
-    if (!name || !selectedModel) return;
-    const next = saveGenerationPreset(name, selectedProvider, selectedModel, generationConfig);
-    setGenerationPresets(next);
-    const saved = next.find(
-      (preset) =>
-        preset.name === name &&
-        preset.provider === selectedProvider &&
-        preset.model === selectedModel,
-    );
-    if (saved) setSelectedPresetId(saved.id);
-  };
-  const removeSelectedGenerationPreset = () => {
-    if (!selectedPresetId) return;
-    setGenerationPresets(deleteGenerationPreset(selectedPresetId));
-    setSelectedPresetId("");
-    setPresetName("");
-  };
   const [generating, setGenerating] = useState(false);
   const requestIdRef = useRef("");
   const comparisonRequestsRef = useRef(new Map<string, number>());
@@ -259,27 +163,6 @@ export function useAppController() {
         .then(setMetricHistory)
         .catch(() => setMetricHistory([]));
   }, [selectedProvider, selectedModel, metrics]);
-
-  async function addDroppedFiles(files: FileList | File[]) {
-    const MAX_INLINE_CHARS = 60_000;
-    setDocumentError("");
-    const snippets: string[] = [];
-    const errors: string[] = [];
-    for (const file of Array.from(files).slice(0, 5)) {
-      try {
-        const text = await extractDocumentText(file);
-        const clipped =
-          text.length > MAX_INLINE_CHARS
-            ? `${text.slice(0, MAX_INLINE_CHARS)}\n[… tronqué, importe le fichier dans les documents pour une recherche complète …]`
-            : text;
-        snippets.push(`\n\n### ${file.name}\n\`\`\`\n${clipped}\n\`\`\``);
-      } catch (error) {
-        errors.push(`${file.name} : ${String(error)}`);
-      }
-    }
-    if (snippets.length) setMessage((current) => `${current}${snippets.join("")}`);
-    if (errors.length) setDocumentError(errors.join("\n"));
-  }
 
   useEffect(() => {
     const root = document.documentElement;
@@ -346,89 +229,6 @@ export function useAppController() {
     }, 150);
     return () => window.clearTimeout(timer);
   }, [conversationSearch]);
-
-  useEffect(() => {
-    listDocuments()
-      .then(setDocuments)
-      .catch(() => setDocuments([]));
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem("locallm-selected-documents", JSON.stringify(selectedDocumentIds));
-  }, [selectedDocumentIds]);
-  useEffect(() => {
-    void getLocalToolsConfig()
-      .then(setLocalTools)
-      .catch((error) => setToolError(String(error)));
-  }, []);
-
-  async function handleDocumentImport(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []);
-    setDocumentError("");
-    try {
-      for (const file of files) {
-        const content = await extractDocumentText(file);
-        await importDocument(crypto.randomUUID(), file.name, content);
-      }
-      setDocuments(await listDocuments());
-    } catch (error) {
-      setDocumentError(String(error));
-    } finally {
-      event.target.value = "";
-    }
-  }
-
-  async function handleDocumentDelete(id: string) {
-    setDocumentError("");
-    try {
-      await deleteDocument(id);
-      setDocuments((current) => current.filter((item) => item.id !== id));
-      setSelectedDocumentIds((current) => current.filter((selectedId) => selectedId !== id));
-    } catch (error) {
-      setDocumentError(`Unable to remove local document: ${String(error)}`);
-    }
-  }
-
-  async function handleChooseLocalFile() {
-    setToolError("");
-    try {
-      const path = await chooseAndAuthorizeFile();
-      if (path)
-        setSelectedFiles((current) => (current.includes(path) ? current : [...current, path]));
-    } catch (error) {
-      setToolError(String(error));
-    }
-  }
-
-  async function handleReadLocalFile(path: string) {
-    setToolError("");
-    try {
-      setToolOutput(await readLocalFile(path));
-    } catch (error) {
-      setToolError(String(error));
-    }
-  }
-
-  async function handleRunLocalCommand() {
-    const [program, ...args] = toolCommand.trim().split(/\s+/);
-    if (!program) return;
-    if (
-      !window.confirm(
-        `Autoriser l’exécution de « ${toolCommand} » ?\nCette commande ne vient pas automatiquement du modèle.`,
-      )
-    )
-      return;
-    setToolError("");
-    setToolOutput("");
-    try {
-      const result = await executeLocalCommand(program, args, true);
-      setToolOutput(
-        `${result.stdout}${result.stderr ? `\n[stderr]\n${result.stderr}` : ""}${result.truncated ? "\n[sortie tronquée]" : ""}`,
-      );
-    } catch (error) {
-      setToolError(String(error));
-    }
-  }
 
   // Latest list, read inside the autosave effect without re-triggering it (the effect itself updates the list).
   const conversationsRef = useRef(conversations);
@@ -669,7 +469,14 @@ export function useAppController() {
     setSelectedPresetId(matching?.id ?? "");
     setPresetName(matching?.name ?? "");
     if (matching) setGenerationConfig(matching.config);
-  }, [generationPresets, selectedModel, selectedProvider]);
+  }, [
+    generationPresets,
+    selectedModel,
+    selectedProvider,
+    setGenerationConfig,
+    setPresetName,
+    setSelectedPresetId,
+  ]);
 
   async function sendMessage(event?: FormEvent, override?: string, baseMessages = chatMessages) {
     event?.preventDefault();
