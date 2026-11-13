@@ -33,6 +33,25 @@ describe("parseComparisonJudgeResponse", () => {
     expect(result.scores?.[1].accuracy).toBe(0);
   });
 
+  it("salvages almost-JSON from small judges (stringified scores, stray bracket)", () => {
+    const raw =
+      '{ "synthesis": "Réponses identiques et correctes.", "scores": [ "{"accuracy": 9, "length_relevance": 8, "sources": 0, "hallucination_risk": 1}", "{"accuracy": 7, "length_relevance": 8, "sources": 0, "hallucination_risk": 2}" ] } ]';
+    const result = parseComparisonJudgeResponse(raw);
+    expect(result.error).toBeUndefined();
+    expect(result.synthesis).toBe("Réponses identiques et correctes.");
+    expect(result.scores).toEqual([
+      { accuracy: 9, lengthRelevance: 8, sources: 0, hallucinationRisk: 1 },
+      { accuracy: 7, lengthRelevance: 8, sources: 0, hallucinationRisk: 2 },
+    ]);
+  });
+
+  it("keeps only the synthesis text when scores cannot be recovered", () => {
+    const result = parseComparisonJudgeResponse('{ "synthesis": "Texte seul", "scores": [oops');
+    expect(result.synthesis).toBe("Texte seul");
+    expect(result.scores).toBeNull();
+    expect(result.error).toBeTruthy();
+  });
+
   it("falls back to raw text with an error when JSON is unusable", () => {
     const result = parseComparisonJudgeResponse("pas de json");
     expect(result.scores).toBeNull();

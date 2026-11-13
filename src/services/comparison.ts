@@ -76,9 +76,51 @@ export function parseComparisonJudgeResponse(raw: string): ParsedComparison {
     }
   }
 
+  return (
+    salvageMalformedJudgeResponse(cleaned) ?? {
+      synthesis: raw,
+      scores: null,
+      error: SCORING_ERROR,
+    }
+  );
+}
+
+const SCORING_ERROR =
+  "Le juge n’a pas renvoyé un JSON de scoring valide ; la synthèse libre est conservée.";
+
+const numbersFor = (text: string, key: string) =>
+  [...text.matchAll(new RegExp(`"${key}"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)`, "g"))].map((match) =>
+    Number(match[1]),
+  );
+
+/**
+ * Small judges sometimes emit almost-JSON (stringified score objects, stray brackets).
+ * Recover the synthesis text and, when each metric appears exactly twice, the scores.
+ */
+function salvageMalformedJudgeResponse(text: string): ParsedComparison | null {
+  const synthesisMatch = text.match(/"(?:synthesis|conclusion|summary)"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+  if (!synthesisMatch) return null;
+  let synthesis = synthesisMatch[1];
+  try {
+    synthesis = JSON.parse(`"${synthesis}"`) as string;
+  } catch {
+    // Keep the raw captured text.
+  }
+  const accuracy = numbersFor(text, "accuracy");
+  const lengthRelevance = numbersFor(text, "length_relevance");
+  const sources = numbersFor(text, "sources");
+  const hallucinationRisk = numbersFor(text, "hallucination_risk");
+  const complete = [accuracy, lengthRelevance, sources, hallucinationRisk].every(
+    (values) => values.length === 2,
+  );
+  if (!complete) return { synthesis, scores: null, error: SCORING_ERROR };
   return {
-    synthesis: raw,
-    scores: null,
-    error: "Le juge n’a pas renvoyé un JSON de scoring valide ; la synthèse libre est conservée.",
+    synthesis,
+    scores: [0, 1].map((index) => ({
+      accuracy: clampScore(accuracy[index]) as number,
+      lengthRelevance: clampScore(lengthRelevance[index]) as number,
+      sources: clampScore(sources[index]) as number,
+      hallucinationRisk: clampScore(hallucinationRisk[index]) as number,
+    })),
   };
 }
