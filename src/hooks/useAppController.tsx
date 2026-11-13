@@ -1,24 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {} from "lucide-react";
 import {
   recordGenerationMetric,
   getGenerationMetrics,
   type GenerationMetric,
 } from "../services/metrics";
-import {
-  getOllamaStatus,
-  listenToOllamaChat,
-  startOllamaChat,
-  stopGeneration,
-  type OllamaStatus,
-} from "../services/ollama";
-import { getMlxStatus, listenToMlxChat, startMlxChat, type MlxStatus } from "../services/mlx";
-import {
-  getOpenAiStatus,
-  listenToOpenAiChat,
-  startOpenAiChat,
-  type OpenAiStatus,
-} from "../services/openai";
+import { listenToOllamaChat, startOllamaChat, stopGeneration } from "../services/ollama";
+import { listenToMlxChat, startMlxChat } from "../services/mlx";
+import { listenToOpenAiChat, startOpenAiChat } from "../services/openai";
 import {
   deleteConversation,
   getConversation,
@@ -35,14 +24,8 @@ import { retrieveDocumentContext } from "../services/documents";
 import { useDocuments } from "./useDocuments";
 import { useGenerationSettings } from "./useGenerationSettings";
 import { useLocalTools } from "./useLocalTools";
-import type {
-  View,
-  Provider,
-  ProviderConfig,
-  Theme,
-  ChatMessage,
-  GenerationMetrics,
-} from "../types";
+import { useProviders } from "./useProviders";
+import type { View, Provider, Theme, ChatMessage, GenerationMetrics } from "../types";
 
 export function useAppController() {
   const [view, setView] = useState<View>("chat");
@@ -51,15 +34,22 @@ export function useAppController() {
   );
   const [message, setMessage] = useState("");
   const [conversationSearch, setConversationSearch] = useState("");
-  const [ollama, setOllama] = useState<OllamaStatus | null>(null);
-  const [mlx, setMlx] = useState<MlxStatus | null>(null);
-  const [openai, setOpenai] = useState<OpenAiStatus | null>(null);
-  const [selectedProvider, setSelectedProvider] = useState<Provider>(
-    () => (localStorage.getItem("locallm-selected-provider") as Provider | null) ?? "ollama",
-  );
-  const [selectedModel, setSelectedModel] = useState(
-    () => localStorage.getItem("locallm-selected-model") ?? "",
-  );
+  const {
+    ollama,
+    setOllama,
+    mlx,
+    setMlx,
+    openai,
+    setOpenai,
+    selectedProvider,
+    setSelectedProvider,
+    selectedModel,
+    setSelectedModel,
+    config,
+    setConfig,
+    provider,
+    availableModels,
+  } = useProviders();
   const [comparisonMode, setComparisonMode] = useState(false);
   const [comparisonProvider, setComparisonProvider] = useState<Provider>("mlx");
   const [comparisonModel, setComparisonModel] = useState("");
@@ -71,17 +61,6 @@ export function useAppController() {
   const [synthesis, setSynthesis] = useState("");
   const [comparisonScores, setComparisonScores] = useState<ComparisonScore[] | null>(null);
   const [synthesisError, setSynthesisError] = useState("");
-  const [config, setConfig] = useState<ProviderConfig>(() => {
-    const saved = localStorage.getItem("locallm-provider-config");
-    return saved
-      ? (JSON.parse(saved) as ProviderConfig)
-      : {
-          ollamaUrl: "http://127.0.0.1:11434",
-          mlxUrl: "http://127.0.0.1:8080",
-          openaiUrl: "http://127.0.0.1:1234",
-          openaiKey: "",
-        };
-  });
   const {
     generationConfig,
     setGenerationConfig,
@@ -192,36 +171,6 @@ export function useAppController() {
   }, [message]);
 
   useEffect(() => {
-    localStorage.setItem("locallm-selected-provider", selectedProvider);
-    localStorage.setItem("locallm-selected-model", selectedModel);
-  }, [selectedProvider, selectedModel]);
-
-  useEffect(() => {
-    let active = true;
-    getOllamaStatus(config.ollamaUrl)
-      .then((status) => {
-        if (active) {
-          setOllama(status);
-          if (!selectedModel && status.models[0] && selectedProvider === "ollama")
-            setSelectedModel(status.models[0].name);
-        }
-      })
-      .catch(() => {
-        if (active)
-          setOllama({
-            available: false,
-            models: [],
-            loaded_models: [],
-            memory_bytes: null,
-            error: "Unable to check Ollama",
-          });
-      });
-    return () => {
-      active = false;
-    };
-  }, [config.ollamaUrl, selectedModel, selectedProvider]);
-
-  useEffect(() => {
     const timer = window.setTimeout(() => {
       listConversations(conversationSearch)
         .then(setConversations)
@@ -265,40 +214,6 @@ export function useAppController() {
     }
     void persist();
   }, [chatMessages, conversationId, selectedModel, selectedProvider, generating]);
-
-  useEffect(() => {
-    let active = true;
-    getOpenAiStatus(config.openaiUrl, config.openaiKey)
-      .then((status) => {
-        if (active) setOpenai(status);
-      })
-      .catch(() => {
-        if (active) setOpenai({ available: false, models: [], error: "Unable to check provider" });
-      });
-    return () => {
-      active = false;
-    };
-  }, [config.openaiKey, config.openaiUrl]);
-
-  useEffect(() => {
-    let active = true;
-    getMlxStatus(config.mlxUrl)
-      .then((status) => {
-        if (active) setMlx(status);
-      })
-      .catch(() => {
-        if (active)
-          setMlx({
-            available: false,
-            server_models: [],
-            cached_models: [],
-            error: "Unable to check MLX-LM",
-          });
-      });
-    return () => {
-      active = false;
-    };
-  }, [config.mlxUrl]);
 
   useEffect(() => {
     let disposed = false;
@@ -437,30 +352,6 @@ export function useAppController() {
       cleanup.then((unlisteners) => unlisteners.forEach((unlisten) => unlisten()));
     };
   }, []);
-
-  const provider =
-    selectedProvider === "ollama" && ollama?.available
-      ? "Ollama"
-      : selectedProvider === "mlx" && mlx?.available
-        ? "MLX-LM"
-        : selectedProvider === "openai" && openai?.available
-          ? "OpenAI-compatible"
-          : null;
-  const availableModels = useMemo(
-    () =>
-      selectedProvider === "ollama"
-        ? (ollama?.models.map((model) => model.name) ?? [])
-        : selectedProvider === "mlx"
-          ? (mlx?.server_models.map((model) => model.id) ?? [])
-          : (openai?.models.map((model) => model.id) ?? []),
-    [selectedProvider, ollama, mlx, openai],
-  );
-
-  useEffect(() => {
-    if (selectedModel && availableModels.length > 0 && !availableModels.includes(selectedModel)) {
-      setSelectedModel(availableModels[0]);
-    }
-  }, [availableModels, selectedModel]);
 
   useEffect(() => {
     const matching = generationPresets.find(
