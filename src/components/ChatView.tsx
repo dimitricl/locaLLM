@@ -139,7 +139,7 @@ export function ChatView({ c }: { c: AppController }) {
           ))}
         </div>
       )}
-      {synthesis && (
+      {(synthesis || synthesisError) && (
         <article className="synthesis-card">
           <strong>Comparison synthesis</strong>
           {synthesisError && <p className="synthesis-error">{synthesisError}</p>}

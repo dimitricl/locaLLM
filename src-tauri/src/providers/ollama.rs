@@ -395,12 +395,18 @@ fn build_chat_payload(
             ollama_options.insert("num_predict".into(), Value::from(value));
         }
     }
-    serde_json::json!({
+    let mut payload = serde_json::json!({
         "model": model,
         "messages": messages,
         "stream": true,
         "options": ollama_options
-    })
+    });
+    // Thinking-capable models think by default and Ollama streams those tokens with an empty
+    // `content`; they would eat the whole token budget and leave no answer. Follow the setting.
+    if let Some(think) = options.and_then(|options| options.enable_thinking) {
+        payload["think"] = Value::from(think);
+    }
+    payload
 }
 
 #[cfg(test)]
@@ -439,6 +445,36 @@ mod tests {
         );
         assert!(payload["options"].get("repeat_penalty").is_none());
         assert_eq!(payload["options"]["num_predict"], 100);
+    }
+
+    #[test]
+    fn sends_think_flag_only_when_configured() {
+        let messages = [ChatMessage {
+            role: "user".into(),
+            content: "hi".into(),
+        }];
+        let options = |enable_thinking| GenerationOptions {
+            system_prompt: None,
+            temperature: None,
+            max_tokens: None,
+            top_p: None,
+            presence_penalty: None,
+            frequency_penalty: None,
+            seed: None,
+            context_length: None,
+            enable_thinking,
+        };
+        let off = build_chat_payload("model", &messages, Some(&options(Some(false))));
+        assert_eq!(off["think"], false);
+        let on = build_chat_payload("model", &messages, Some(&options(Some(true))));
+        assert_eq!(on["think"], true);
+        let unset = build_chat_payload("model", &messages, Some(&options(None)));
+        assert!(unset.get("think").is_none());
+        assert!(
+            build_chat_payload("model", &messages, None)
+                .get("think")
+                .is_none()
+        );
     }
 
     #[test]
