@@ -5,3 +5,4 @@
 - 2026-11-14: `GenerationState` is a `HashSet` of active request ids (shared by Ollama/MLX/OpenAI commands); `stop_generation` clears all — comparison mode needs two concurrent streams.
 - 2026-11-14: Ollama payload sends `think` only when `enable_thinking` is set; frontend always sends it (default false) — avoids empty answers from thinking models. MLX already handles `enable_thinking` separately.
 - 2026-11-14: Judge parser salvages almost-JSON heuristically instead of failing — small judges (1.7B) often produce malformed JSON; a larger judge model is the real fix.
+- 2026-11-16: memory moved docs/ai → docs/ctx — align with MacBook convention (supersedes the path in the 2026-11-13 entry).

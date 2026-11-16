@@ -31,4 +31,4 @@ LocalLLM Studio: Tauri 2 desktop app (React 19 + TypeScript + Vite 8 frontend, R
 
 ## Project memory
 
-- Session context lives in `docs/ai/` (not auto-loaded). Read `docs/ai/PROJECT_STATUS.md` at session start; open the other files on demand. Update via the `context-manager` skill.
+- Session context lives in `docs/ctx/` (not auto-loaded). Read `docs/ctx/PROJECT_STATUS.md` at session start; open the other files on demand. Update via the `context-manager` skill.
