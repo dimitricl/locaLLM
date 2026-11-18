@@ -4,7 +4,13 @@ import type { GenerationOptions } from "./mlx";
 
 export type OpenAiStatus = {
   available: boolean;
-  models: Array<{ id: string; owned_by: string | null }>;
+  models: Array<{
+    id: string;
+    owned_by: string | null;
+    parameters?: number | null;
+    context_length?: number | null;
+    memory_bytes?: number | null;
+  }>;
   error: string | null;
 };
 

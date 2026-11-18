@@ -23,6 +23,9 @@ export function Sidebar({ c }: { c: AppController }) {
     setConversationSearch,
     ollama,
     mlx,
+    openai,
+    selectedProvider,
+    selectedModel,
     setChatMessages,
     conversationId,
     setConversationId,
@@ -35,6 +38,62 @@ export function Sidebar({ c }: { c: AppController }) {
     exportConversation,
     visibleConversations,
   } = c;
+
+  // The footer summarises the *selected* provider: Ollama can list loaded
+  // models and VRAM, an OpenAI-compatible server cannot, so it advertises the
+  // model and the specs it publishes on /v1/models instead.
+  const openAiModel =
+    openai?.models.find((model) => model.id === selectedModel) ?? openai?.models[0];
+
+  const providerLabel =
+    selectedProvider === "openai"
+      ? "OpenAI-compatible"
+      : selectedProvider === "mlx"
+        ? "MLX-LM"
+        : "Ollama · MLX-LM";
+
+  const providerOnline =
+    selectedProvider === "openai"
+      ? Boolean(openai?.available)
+      : selectedProvider === "mlx"
+        ? Boolean(mlx?.available)
+        : Boolean(ollama?.available);
+
+  const ollamaSummary = ollama?.available
+    ? `${ollama.models.length} Ollama model${ollama.models.length === 1 ? "" : "s"}${
+        ollama.loaded_models.length ? ` · loaded: ${ollama.loaded_models.join(", ")}` : ""
+      }${
+        ollama.memory_bytes !== null
+          ? ` · VRAM: ${(ollama.memory_bytes / 1024 ** 3).toFixed(1)} GiB`
+          : ""
+      }`
+    : mlx?.cached_models.length
+      ? `${mlx.cached_models.length} cached MLX model${mlx.cached_models.length === 1 ? "" : "s"}`
+      : "Not detected";
+
+  const openAiSummary = openai?.available
+    ? [
+        openAiModel?.id ?? "no model",
+        openAiModel?.parameters ? `${(openAiModel.parameters / 1e6).toFixed(1)} M params` : null,
+        openAiModel?.context_length ? `${openAiModel.context_length} ctx` : null,
+        openAiModel?.memory_bytes
+          ? `${(openAiModel.memory_bytes / 1024 ** 2).toFixed(0)} MB RAM`
+          : null,
+        openai.models.length > 1 ? `${openai.models.length} models` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : (openai?.error ?? "Not detected");
+
+  const providerSummary =
+    selectedProvider === "openai"
+      ? openAiSummary
+      : selectedProvider === "mlx"
+        ? mlx?.available
+          ? `${mlx.server_models.length} served · ${mlx.cached_models.length} cached`
+          : "Not detected"
+        : ollamaSummary;
+
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -165,16 +224,10 @@ export function Sidebar({ c }: { c: AppController }) {
             <Server size={15} />
           </span>
           <span>
-            <strong>Ollama · MLX-LM</strong>
-            <small>
-              {ollama?.available
-                ? `${ollama.models.length} Ollama model${ollama.models.length === 1 ? "" : "s"}${ollama.loaded_models.length ? ` · loaded: ${ollama.loaded_models.join(", ")}` : ""}${ollama.memory_bytes !== null ? ` · VRAM: ${(ollama.memory_bytes / 1024 ** 3).toFixed(1)} GiB` : ""}`
-                : mlx?.cached_models.length
-                  ? `${mlx.cached_models.length} cached MLX model${mlx.cached_models.length === 1 ? "" : "s"}`
-                  : "Not detected"}
-            </small>
+            <strong>{providerLabel}</strong>
+            <small>{providerSummary}</small>
           </span>
-          <span className={`offline-dot ${ollama?.available ? "online-dot" : ""}`} />
+          <span className={`offline-dot ${providerOnline ? "online-dot" : ""}`} />
         </div>
       </div>
     </aside>

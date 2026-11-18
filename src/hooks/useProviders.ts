@@ -8,6 +8,7 @@ export function useProviders() {
   const [ollama, setOllama] = useState<OllamaStatus | null>(null);
   const [mlx, setMlx] = useState<MlxStatus | null>(null);
   const [openai, setOpenai] = useState<OpenAiStatus | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [selectedProvider, setSelectedProvider] = useState<Provider>(
     () => (localStorage.getItem("locallm-selected-provider") as Provider | null) ?? "ollama",
   );
@@ -54,7 +55,7 @@ export function useProviders() {
     return () => {
       active = false;
     };
-  }, [config.ollamaUrl, selectedModel, selectedProvider]);
+  }, [config.ollamaUrl, selectedModel, selectedProvider, refreshTick]);
 
   useEffect(() => {
     let active = true;
@@ -68,7 +69,7 @@ export function useProviders() {
     return () => {
       active = false;
     };
-  }, [config.openaiKey, config.openaiUrl]);
+  }, [config.openaiKey, config.openaiUrl, refreshTick]);
 
   useEffect(() => {
     let active = true;
@@ -88,7 +89,7 @@ export function useProviders() {
     return () => {
       active = false;
     };
-  }, [config.mlxUrl]);
+  }, [config.mlxUrl, refreshTick]);
 
   const provider =
     selectedProvider === "ollama" && ollama?.available
@@ -115,6 +116,26 @@ export function useProviders() {
       setSelectedModel(availableModels[0]);
     }
   }, [availableModels, selectedModel]);
+
+  useEffect(() => {
+    const retry = () => setRefreshTick((tick) => tick + 1);
+    // A local server may start after the app: retry while the selected
+    // provider is unreachable instead of showing a stale error forever.
+    const unavailable =
+      selectedProvider === "openai"
+        ? !openai?.available
+        : selectedProvider === "mlx"
+          ? !mlx?.available
+          : !ollama?.available;
+    window.addEventListener("focus", retry);
+    // Poll unconditionally: a provider may report new facts (TinyLLM exposes
+    // its resident memory, which grows after the first generation).
+    const timer = window.setInterval(retry, unavailable ? 5000 : 15000);
+    return () => {
+      window.removeEventListener("focus", retry);
+      if (timer !== null) window.clearInterval(timer);
+    };
+  }, [selectedProvider, ollama?.available, mlx?.available, openai?.available]);
 
   return {
     ollama,

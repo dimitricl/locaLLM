@@ -13,6 +13,13 @@ pub const DEFAULT_OPENAI_URL: &str = "http://127.0.0.1:1234";
 pub struct OpenAiModel {
     pub id: String,
     pub owned_by: Option<String>,
+    /// Some servers (TinyLLM) publish the architecture next to the id.
+    #[serde(default)]
+    pub parameters: Option<u64>,
+    #[serde(default)]
+    pub context_length: Option<u64>,
+    #[serde(default)]
+    pub memory_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -29,9 +36,29 @@ struct ModelsResponse {
 }
 
 #[derive(Debug, Deserialize)]
+struct Usage {
+    #[serde(default)]
+    prompt_tokens: Option<u64>,
+    #[serde(default)]
+    completion_tokens: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
 struct ChatChunk {
     #[serde(default)]
     choices: Vec<Choice>,
+    #[serde(default)]
+    usage: Option<Usage>,
+    // Ollama-style counters: some OpenAI-compatible servers (TinyLLM) send
+    // them at the root of the final chunk, next to the standard `usage` block.
+    #[serde(default)]
+    eval_count: Option<u64>,
+    #[serde(default)]
+    eval_duration: Option<u64>,
+    #[serde(default)]
+    prompt_eval_count: Option<u64>,
+    #[serde(default)]
+    prompt_eval_duration: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -53,6 +80,38 @@ struct ChatEvent {
     reasoning: String,
     done: bool,
     error: Option<String>,
+    metrics: Option<GenerationMetrics>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct GenerationMetrics {
+    eval_count: Option<u64>,
+    eval_duration_ns: Option<u64>,
+    prompt_eval_count: Option<u64>,
+    prompt_eval_duration_ns: Option<u64>,
+}
+
+/// Token counts and timings reported by the provider, if it reports any.
+///
+/// The chat UI only shows the metrics block when this returns `Some`, so the
+/// function stays silent for servers that send nothing but text.
+fn extract_metrics(chunk: &ChatChunk) -> Option<GenerationMetrics> {
+    let usage = chunk.usage.as_ref();
+    let eval_count = chunk
+        .eval_count
+        .or_else(|| usage.and_then(|item| item.completion_tokens));
+    let prompt_eval_count = chunk
+        .prompt_eval_count
+        .or_else(|| usage.and_then(|item| item.prompt_tokens));
+    if eval_count.is_none() && prompt_eval_count.is_none() && chunk.eval_duration.is_none() {
+        return None;
+    }
+    Some(GenerationMetrics {
+        eval_count,
+        eval_duration_ns: chunk.eval_duration,
+        prompt_eval_count,
+        prompt_eval_duration_ns: chunk.prompt_eval_duration,
+    })
 }
 
 fn endpoint(base_url: &str, path: &str) -> Result<String, String> {
@@ -169,6 +228,7 @@ pub async fn openai_chat(
                 reasoning: String::new(),
                 done: true,
                 error: Some(error.clone()),
+                metrics: None,
             },
         );
     }
@@ -233,6 +293,7 @@ async fn stream_chat(
                         reasoning: String::new(),
                         done: true,
                         error: None,
+                        metrics: None,
                     },
                 )
                 .map_err(|error| format!("Could not emit chat event: {error}"))?;
@@ -241,6 +302,7 @@ async fn stream_chat(
             let parsed: ChatChunk = serde_json::from_str(data)
                 .map_err(|error| format!("Invalid provider SSE: {error}"))?;
             let choice = parsed.choices.first();
+            let metrics = extract_metrics(&parsed);
             app.emit(
                 "openai://chat",
                 ChatEvent {
@@ -251,10 +313,14 @@ async fn stream_chat(
                     reasoning: choice
                         .and_then(|item| item.delta.reasoning.clone())
                         .unwrap_or_default(),
+                    // Some servers close the stream with a usage-only chunk
+                    // (empty `choices`): a metrics payload also ends the turn.
                     done: choice
                         .and_then(|item| item.finish_reason.as_ref())
-                        .is_some(),
+                        .is_some()
+                        || metrics.is_some(),
                     error: None,
+                    metrics,
                 },
             )
             .map_err(|error| format!("Could not emit chat event: {error}"))?;
