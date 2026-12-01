@@ -26,7 +26,7 @@ pub struct MlxStatus {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct GenerationOptions {
     pub system_prompt: Option<String>,
     pub temperature: Option<f32>,
@@ -255,32 +255,17 @@ async fn stream_chat(
         );
     }
     let response = Client::builder()
-            .timeout(Duration::from_secs(300))
-            .build()
-            .map_err(|error| format!("Could not create HTTP client: {error}"))?
-            .post(chat_endpoint(&base_url)?)
-            .json(&serde_json::json!({
-                "model": model,
-                "messages": request_messages,
-                "stream": true,
-                "stream_options": { "include_usage": true },
-                "temperature": options.as_ref().and_then(|item| item.temperature),
-                "max_tokens": options.as_ref().and_then(|item| item.max_tokens),
-                "top_p": options.as_ref().and_then(|item| item.top_p),
-                "presence_penalty": options.as_ref().and_then(|item| item.presence_penalty),
-                "frequency_penalty": options.as_ref().and_then(|item| item.frequency_penalty),
-                "seed": options.as_ref().and_then(|item| item.seed),
-                "context_length": options.as_ref().and_then(|item| item.context_length),
-                "chat_template_kwargs": {
-                    "enable_thinking": options.as_ref().and_then(|item| item.enable_thinking).unwrap_or(true)
-                }
-            }))
-            .send()
-            .await
-            .map_err(|error| format!("Could not connect to MLX-LM: {error}"))?;
+        .timeout(Duration::from_secs(300))
+        .build()
+        .map_err(|error| format!("Could not create HTTP client: {error}"))?
+        .post(chat_endpoint(&base_url)?)
+        .json(&chat_payload(&model, &request_messages, options.as_ref()))
+        .send()
+        .await
+        .map_err(|error| format!("Could not connect to MLX-LM: {error}"))?;
 
     if !response.status().is_success() {
-        return Err(format!("MLX-LM returned HTTP {}", response.status()));
+        return Err(super::http_error("MLX-LM returned", response).await);
     }
 
     let mut stream = response.bytes_stream();
@@ -362,9 +347,81 @@ async fn stream_chat(
     }
     Ok(())
 }
+/// Request body for `/v1/chat/completions`. Unset options are omitted (not `null`): strict servers
+/// reject nulls with HTTP 422.
+fn chat_payload(
+    model: &str,
+    messages: &[ChatMessage],
+    options: Option<&GenerationOptions>,
+) -> serde_json::Value {
+    super::without_nulls(serde_json::json!({
+        "model": model,
+        "messages": messages,
+        "stream": true,
+        "stream_options": { "include_usage": true },
+        "temperature": options.and_then(|item| item.temperature),
+        "max_tokens": options.and_then(|item| item.max_tokens),
+        "top_p": options.and_then(|item| item.top_p),
+        "presence_penalty": options.and_then(|item| item.presence_penalty),
+        "frequency_penalty": options.and_then(|item| item.frequency_penalty),
+        "seed": options.and_then(|item| item.seed),
+        "context_length": options.and_then(|item| item.context_length),
+        "chat_template_kwargs": {
+            "enable_thinking": options.and_then(|item| item.enable_thinking).unwrap_or(true)
+        }
+    }))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ChatChunk, chat_endpoint, models_endpoint};
+    use super::{
+        ChatChunk, ChatMessage, Client, GenerationOptions, chat_endpoint, chat_payload,
+        models_endpoint,
+    };
+
+    fn messages() -> Vec<ChatMessage> {
+        vec![ChatMessage {
+            role: "user".into(),
+            content: "dis ok".into(),
+        }]
+    }
+
+    #[test]
+    fn chat_payload_never_contains_null_fields() {
+        let payload = chat_payload("m", &messages(), None);
+        assert!(payload.as_object().unwrap().values().all(|v| !v.is_null()));
+        assert!(payload.get("seed").is_none() && payload.get("temperature").is_none());
+        let options = GenerationOptions {
+            temperature: Some(0.2),
+            seed: Some(7),
+            ..Default::default()
+        };
+        let payload = chat_payload("m", &messages(), Some(&options));
+        assert_eq!(payload["seed"], 7);
+        assert!(payload.get("top_p").is_none());
+    }
+
+    /// Needs the local MLX server on :8181 (gemma-serve): `cargo test -- --ignored`.
+    /// With `null` fields the server answered HTTP 422.
+    #[tokio::test]
+    #[ignore]
+    async fn live_mlx_server_accepts_the_payload() {
+        let payload = chat_payload("mlx-community/gemma-3-4b-it-4bit", &messages(), None);
+        let response = Client::new()
+            .post("http://127.0.0.1:8181/v1/chat/completions")
+            .json(&payload)
+            .send()
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = response.text().await.unwrap_or_default();
+        assert!(
+            status.is_success(),
+            "{status}: {}",
+            &body[..body.len().min(300)]
+        );
+        assert!(body.contains("data:"), "{body}");
+    }
 
     #[test]
     fn builds_models_endpoint() {

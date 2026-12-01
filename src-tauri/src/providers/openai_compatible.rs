@@ -249,7 +249,7 @@ async fn stream_chat(
     let response = add_auth(
         client()?
             .post(endpoint(base_url, "chat/completions")?)
-            .json(&serde_json::json!({
+            .json(&super::without_nulls(serde_json::json!({
                 "model": model, "messages": messages, "stream": true,
                 "temperature": options.as_ref().and_then(|item| item.temperature),
                 "max_tokens": options.as_ref().and_then(|item| item.max_tokens),
@@ -257,7 +257,7 @@ async fn stream_chat(
                 "presence_penalty": options.as_ref().and_then(|item| item.presence_penalty),
                 "frequency_penalty": options.as_ref().and_then(|item| item.frequency_penalty),
                 "seed": options.as_ref().and_then(|item| item.seed)
-            })),
+            }))),
         &api_key,
     )
     .timeout(Duration::from_secs(300))
@@ -265,7 +265,7 @@ async fn stream_chat(
     .await
     .map_err(|error| format!("Could not connect to OpenAI-compatible provider: {error}"))?;
     if !response.status().is_success() {
-        return Err(format!("Provider returned HTTP {}", response.status()));
+        return Err(super::http_error("Provider returned", response).await);
     }
     let mut stream = response.bytes_stream();
     let mut buffer = String::new();
