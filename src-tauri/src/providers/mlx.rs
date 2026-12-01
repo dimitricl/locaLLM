@@ -73,8 +73,21 @@ struct Choice {
 #[derive(Debug, Deserialize)]
 struct Delta {
     content: Option<String>,
-    #[serde(alias = "reasoning_content", alias = "thinking")]
     reasoning: Option<String>,
+    reasoning_content: Option<String>,
+    thinking: Option<String>,
+}
+
+impl Delta {
+    /// Servers differ on the field name and some send several at once (e.g. `reasoning` and
+    /// `reasoning_content`, one of them `null`): a serde alias would fail with "duplicate field".
+    fn reasoning_text(&self) -> Option<String> {
+        [&self.reasoning, &self.reasoning_content, &self.thinking]
+            .into_iter()
+            .flatten()
+            .find(|text| !text.is_empty())
+            .cloned()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -316,7 +329,7 @@ async fn stream_chat(
                         .and_then(|choice| choice.delta.content.clone())
                         .unwrap_or_default(),
                     reasoning: choice
-                        .and_then(|choice| choice.delta.reasoning.clone())
+                        .and_then(|choice| choice.delta.reasoning_text())
                         .unwrap_or_default(),
                     done: finished,
                     error: None,
@@ -374,6 +387,25 @@ fn chat_payload(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn parses_delta_with_both_reasoning_fields_present() {
+        // Real chunk shape from mlx-vlm: both fields at once, one null (was "duplicate field reasoning").
+        let chunk: ChatChunk = serde_json::from_str(
+            r#"{"choices":[{"delta":{"role":"assistant","content":"Ok","reasoning_content":null,"reasoning":null},"finish_reason":null}]}"#,
+        )
+        .expect("both reasoning fields must parse");
+        assert_eq!(chunk.choices[0].delta.content.as_deref(), Some("Ok"));
+        assert_eq!(chunk.choices[0].delta.reasoning_text(), None);
+        let chunk: ChatChunk = serde_json::from_str(
+            r#"{"choices":[{"delta":{"reasoning_content":"a","reasoning":"a"},"finish_reason":null}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            chunk.choices[0].delta.reasoning_text().as_deref(),
+            Some("a")
+        );
+    }
+
     use super::{
         ChatChunk, ChatMessage, Client, GenerationOptions, chat_endpoint, chat_payload,
         models_endpoint,
@@ -420,7 +452,21 @@ mod tests {
             "{status}: {}",
             &body[..body.len().min(300)]
         );
-        assert!(body.contains("data:"), "{body}");
+        // Every SSE chunk must deserialize exactly as the app does (this caught "duplicate field
+        // reasoning", which a status-only check missed) and the answer must be non-empty.
+        let mut answer = String::new();
+        for line in body.lines().filter_map(|line| line.strip_prefix("data:")) {
+            let line = line.trim();
+            if line == "[DONE]" || line.is_empty() {
+                continue;
+            }
+            let chunk: ChatChunk = serde_json::from_str(line)
+                .unwrap_or_else(|error| panic!("unparseable SSE chunk ({error}): {line}"));
+            for choice in chunk.choices {
+                answer.push_str(choice.delta.content.as_deref().unwrap_or_default());
+            }
+        }
+        assert!(!answer.trim().is_empty(), "empty answer from: {body}");
     }
 
     #[test]
@@ -446,7 +492,7 @@ mod tests {
         )
         .expect("valid reasoning chunk");
         assert_eq!(
-            chunk.choices[0].delta.reasoning.as_deref(),
+            chunk.choices[0].delta.reasoning_text().as_deref(),
             Some("Réflexion")
         );
         assert_eq!(chunk.choices[0].delta.content, None);
@@ -459,7 +505,7 @@ mod tests {
         )
         .expect("valid reasoning_content chunk");
         assert_eq!(
-            chunk.choices[0].delta.reasoning.as_deref(),
+            chunk.choices[0].delta.reasoning_text().as_deref(),
             Some("Réflexion")
         );
     }

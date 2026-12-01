@@ -71,6 +71,20 @@ struct Choice {
 struct Delta {
     content: Option<String>,
     reasoning: Option<String>,
+    reasoning_content: Option<String>,
+    thinking: Option<String>,
+}
+
+impl Delta {
+    /// Servers differ on the field name and some send several at once (e.g. `reasoning` and
+    /// `reasoning_content`, one of them `null`): a serde alias would fail with "duplicate field".
+    fn reasoning_text(&self) -> Option<String> {
+        [&self.reasoning, &self.reasoning_content, &self.thinking]
+            .into_iter()
+            .flatten()
+            .find(|text| !text.is_empty())
+            .cloned()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -311,7 +325,7 @@ async fn stream_chat(
                         .and_then(|item| item.delta.content.clone())
                         .unwrap_or_default(),
                     reasoning: choice
-                        .and_then(|item| item.delta.reasoning.clone())
+                        .and_then(|item| item.delta.reasoning_text())
                         .unwrap_or_default(),
                     // Some servers close the stream with a usage-only chunk
                     // (empty `choices`): a metrics payload also ends the turn.
@@ -331,7 +345,16 @@ async fn stream_chat(
 
 #[cfg(test)]
 mod tests {
-    use super::endpoint;
+    #[test]
+    fn parses_delta_with_several_reasoning_fields() {
+        let chunk: ChatChunk = serde_json::from_str(
+            r#"{"choices":[{"delta":{"content":"Ok","reasoning_content":null,"reasoning":null},"finish_reason":null}]}"#,
+        )
+        .expect("several reasoning fields must parse");
+        assert_eq!(chunk.choices[0].delta.reasoning_text(), None);
+    }
+
+    use super::{ChatChunk, endpoint};
 
     #[test]
     fn builds_models_endpoint() {
