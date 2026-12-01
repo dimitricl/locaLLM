@@ -101,7 +101,7 @@ export function Sidebar({ c }: { c: AppController }) {
           L
         </div>
         <div>
-          <h1>LocalLLM Studio</h1>
+          <h1>locallm</h1>
           <p>Modèles locaux, un seul espace.</p>
         </div>
       </div>

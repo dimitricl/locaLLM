@@ -24,7 +24,7 @@ pub async fn web_search(query: String) -> Result<Vec<SearchResult>, String> {
     );
     let body = Client::builder()
         .timeout(Duration::from_secs(10))
-        .user_agent("LocalLLM Studio/0.1")
+        .user_agent("locallm/0.1")
         .build()
         .map_err(|error| format!("Could not create search client: {error}"))?
         .get(url)

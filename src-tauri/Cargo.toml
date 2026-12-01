@@ -1,8 +1,8 @@
 [package]
 name = "locallm-studio"
 version = "0.1.0"
-description = "LocalLLM Studio desktop application"
-authors = ["LocalLLM Studio"]
+description = "locallm desktop application"
+authors = ["locallm"]
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

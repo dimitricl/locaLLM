@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-LocalLLM Studio: Tauri 2 desktop app (React 19 + TypeScript + Vite 8 frontend, Rust backend in `src-tauri/`). macOS / Apple Silicon only (MLX-LM support); no need to consider Windows/Linux.
+locallm: Tauri 2 desktop app (React 19 + TypeScript + Vite 8 frontend, Rust backend in `src-tauri/`). macOS / Apple Silicon only (MLX-LM support); no need to consider Windows/Linux.
 
 ## Commands
 
