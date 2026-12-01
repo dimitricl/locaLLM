@@ -54,14 +54,16 @@ export function useConversations({
     if (!chatMessages.length || !selectedModel) return;
     const now = new Date().toISOString();
     const firstUserMessage = chatMessages.find((item) => item.role === "user");
+    const existing = conversationsRef.current.find((item) => item.id === conversationId);
     const conversation: ConversationSummary = {
       id: conversationId,
-      title: firstUserMessage?.content.slice(0, 60) || "New conversation",
+      // Keep an existing (possibly renamed) title; only derive one for a new conversation.
+      title: existing?.title || firstUserMessage?.content.slice(0, 60) || "New conversation",
       provider: selectedProvider,
       model: selectedModel,
-      pinned: conversationsRef.current.find((item) => item.id === conversationId)?.pinned ?? false,
-      tags: conversationsRef.current.find((item) => item.id === conversationId)?.tags ?? [],
-      created_at: now,
+      pinned: existing?.pinned ?? false,
+      tags: existing?.tags ?? [],
+      created_at: existing?.created_at ?? now,
       updated_at: now,
     };
     const persist = () =>

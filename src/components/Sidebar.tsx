@@ -60,16 +60,16 @@ export function Sidebar({ c }: { c: AppController }) {
         : Boolean(ollama?.available);
 
   const ollamaSummary = ollama?.available
-    ? `${ollama.models.length} Ollama model${ollama.models.length === 1 ? "" : "s"}${
-        ollama.loaded_models.length ? ` · loaded: ${ollama.loaded_models.join(", ")}` : ""
+    ? `${ollama.models.length} modèle${ollama.models.length === 1 ? "" : "s"} Ollama${
+        ollama.loaded_models.length ? ` · chargé : ${ollama.loaded_models.join(", ")}` : ""
       }${
         ollama.memory_bytes !== null
           ? ` · VRAM: ${(ollama.memory_bytes / 1024 ** 3).toFixed(1)} GiB`
           : ""
       }`
     : mlx?.cached_models.length
-      ? `${mlx.cached_models.length} cached MLX model${mlx.cached_models.length === 1 ? "" : "s"}`
-      : "Not detected";
+      ? `${mlx.cached_models.length} modèle${mlx.cached_models.length === 1 ? "" : "s"} MLX en cache`
+      : "Non détecté";
 
   const openAiSummary = openai?.available
     ? [
@@ -79,19 +79,19 @@ export function Sidebar({ c }: { c: AppController }) {
         openAiModel?.memory_bytes
           ? `${(openAiModel.memory_bytes / 1024 ** 2).toFixed(0)} MB RAM`
           : null,
-        openai.models.length > 1 ? `${openai.models.length} models` : null,
+        openai.models.length > 1 ? `${openai.models.length} modèles` : null,
       ]
         .filter(Boolean)
         .join(" · ")
-    : (openai?.error ?? "Not detected");
+    : (openai?.error ?? "Non détecté");
 
   const providerSummary =
     selectedProvider === "openai"
       ? openAiSummary
       : selectedProvider === "mlx"
         ? mlx?.available
-          ? `${mlx.server_models.length} served · ${mlx.cached_models.length} cached`
-          : "Not detected"
+          ? `${mlx.server_models.length} servi(s) · ${mlx.cached_models.length} en cache`
+          : "Non détecté"
         : ollamaSummary;
 
   return (
@@ -102,7 +102,7 @@ export function Sidebar({ c }: { c: AppController }) {
         </div>
         <div>
           <h1>LocalLLM Studio</h1>
-          <p>Local models, one workspace.</p>
+          <p>Modèles locaux, un seul espace.</p>
         </div>
       </div>
 
@@ -117,21 +117,21 @@ export function Sidebar({ c }: { c: AppController }) {
         }}
       >
         <Plus size={17} />
-        New conversation
+        Nouvelle conversation
       </button>
 
       <label className="search-field">
         <Search size={16} />
         <input
-          placeholder="Search conversations"
-          aria-label="Search conversations"
+          placeholder="Rechercher une conversation"
+          aria-label="Rechercher une conversation"
           value={conversationSearch}
           onChange={(event) => setConversationSearch(event.target.value)}
         />
       </label>
 
       <div className="conversation-list">
-        <p className="section-label">History</p>
+        <p className="section-label">Historique</p>
         {visibleConversations.map((conversation) => (
           <div className="conversation-item" key={conversation.id}>
             <div
@@ -150,54 +150,56 @@ export function Sidebar({ c }: { c: AppController }) {
                   </small>
                 </span>
               </button>
-              <button
-                className="conversation-action"
-                type="button"
-                aria-label={`Rename ${conversation.title}`}
-                onClick={() => void renameCurrentConversation(conversation)}
-              >
-                <Pencil size={13} />
-              </button>
-              <button
-                className="conversation-action"
-                type="button"
-                aria-label={`${conversation.pinned ? "Unpin" : "Pin"} ${conversation.title}`}
-                onClick={() => void togglePinned(conversation)}
-              >
-                <Pin size={13} fill={conversation.pinned ? "currentColor" : "none"} />
-              </button>
-              <button
-                className="conversation-action"
-                type="button"
-                aria-label={`Edit tags for ${conversation.title}`}
-                onClick={() => void editConversationTags(conversation)}
-              >
-                <Tags size={13} />
-              </button>
-              <button
-                className="conversation-action"
-                type="button"
-                aria-label={`Export ${conversation.title} as Markdown`}
-                onClick={() => void exportConversation(conversation, "markdown")}
-              >
-                <Download size={13} />
-              </button>
-              <button
-                className="conversation-action"
-                type="button"
-                aria-label={`Export ${conversation.title} as JSON`}
-                onClick={() => void exportConversation(conversation, "json")}
-              >
-                <FileJson size={13} />
-              </button>
-              <button
-                className="delete-conversation"
-                type="button"
-                aria-label={`Delete ${conversation.title}`}
-                onClick={() => void removeConversation(conversation.id)}
-              >
-                <Trash2 size={14} />
-              </button>
+              <div className="conversation-actions">
+                <button
+                  className="conversation-action"
+                  type="button"
+                  aria-label={`Renommer ${conversation.title}`}
+                  onClick={() => void renameCurrentConversation(conversation)}
+                >
+                  <Pencil size={13} />
+                </button>
+                <button
+                  className="conversation-action"
+                  type="button"
+                  aria-label={`${conversation.pinned ? "Désépingler" : "Épingler"} ${conversation.title}`}
+                  onClick={() => void togglePinned(conversation)}
+                >
+                  <Pin size={13} fill={conversation.pinned ? "currentColor" : "none"} />
+                </button>
+                <button
+                  className="conversation-action"
+                  type="button"
+                  aria-label={`Modifier les tags de ${conversation.title}`}
+                  onClick={() => void editConversationTags(conversation)}
+                >
+                  <Tags size={13} />
+                </button>
+                <button
+                  className="conversation-action"
+                  type="button"
+                  aria-label={`Exporter ${conversation.title} en Markdown`}
+                  onClick={() => void exportConversation(conversation, "markdown")}
+                >
+                  <Download size={13} />
+                </button>
+                <button
+                  className="conversation-action"
+                  type="button"
+                  aria-label={`Exporter ${conversation.title} en JSON`}
+                  onClick={() => void exportConversation(conversation, "json")}
+                >
+                  <FileJson size={13} />
+                </button>
+                <button
+                  className="delete-conversation"
+                  type="button"
+                  aria-label={`Supprimer ${conversation.title}`}
+                  onClick={() => void removeConversation(conversation.id)}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
             </div>
             {conversation.tags.length > 0 && (
               <div className="conversation-tags">
@@ -217,7 +219,7 @@ export function Sidebar({ c }: { c: AppController }) {
           onClick={() => setView("settings")}
         >
           <Settings size={17} />
-          Settings
+          Réglages
         </button>
         <div className="provider-summary">
           <span className="provider-icon">

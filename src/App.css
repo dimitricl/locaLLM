@@ -1046,3 +1046,109 @@ html[data-theme="light"] .saved-preset-controls small {
   font-size: 11px;
   white-space: pre-wrap;
 }
+
+/* Airy layout: sidebar history + chat empty state */
+.sidebar {
+  padding: 28px 18px 18px;
+}
+.conversation-list {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+.conversation-item {
+  position: relative;
+}
+.conversation-row {
+  position: relative;
+  border-radius: 10px;
+}
+.conversation-row .conversation {
+  padding: 11px 12px;
+  border-radius: 10px;
+}
+.conversation-row:hover {
+  background: #21242c;
+}
+.conversation-row.active {
+  border-radius: 10px;
+}
+.conversation-row .conversation strong {
+  font-size: 13px;
+}
+.conversation-row .conversation small {
+  margin-top: 4px;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conversation-actions {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: none;
+  padding: 2px;
+  border-radius: 8px;
+  background: #2b303c;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 35%);
+  transform: translateY(-50%);
+}
+.conversation-row:hover .conversation-actions,
+.conversation-row:focus-within .conversation-actions {
+  display: flex;
+}
+.chat-view {
+  padding: 32px 32px 20px;
+}
+.empty-chat {
+  display: flex;
+  max-width: 520px;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 24px;
+}
+.empty-chat h2 {
+  font-size: 28px;
+}
+.welcome-copy {
+  font-size: 14px;
+  line-height: 1.7;
+}
+.message-list {
+  gap: 20px;
+  padding: 16px 4px;
+}
+.message-content {
+  padding: 12px 16px;
+  border-radius: 14px;
+  line-height: 1.65;
+  font-size: 14px;
+}
+.composer {
+  padding: 16px 18px 12px;
+  border-radius: 16px;
+}
+.composer textarea {
+  font-size: 14px;
+}
+html[data-theme="light"] .conversation-row:hover {
+  background: #eceef3;
+}
+html[data-theme="light"] .conversation-actions {
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 12%);
+}
+
+.document-notice {
+  width: min(720px, 100%);
+  margin: 0 0 8px;
+  color: #8d94a4;
+  font-size: 11px;
+}
