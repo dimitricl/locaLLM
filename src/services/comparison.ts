@@ -140,6 +140,7 @@ export function buildJudgePrompt(question: string, first: string, second: string
   return `Tu es un juge impartial. Voici une question et deux réponses. Évalue chaque réponse par rapport à la question.
 Réponds UNIQUEMENT avec un objet JSON valide, sans markdown ni texte autour, exactement de cette forme (scores d'abord, synthèse en dernier) :
 ${schema}
+Les deux réponses viennent de deux modèles différents : une réponse qui parle de sa propre identité (nom, créateur) n'est pas fausse pour autant ; ne la pénalise que si elle contredit un fait vérifiable.
 Règles : "scores" contient exactement deux objets, dans l'ordre Réponse 1 puis Réponse 2. Chaque score est un ENTIER de 0 à 10 (pas de décimale, pas d'échelle 0-1). accuracy = exactitude factuelle (10 = tout est exact). length_relevance = longueur et pertinence par rapport à la question. sources = qualité et présence des sources (0 si aucune n'est citée). hallucination_risk = risque d'affirmations inventées (10 = risque élevé). "synthesis" = 2 phrases maximum, en français, sur la meilleure réponse et pourquoi.
 
 Question :
@@ -162,4 +163,18 @@ export function judgeOptions<T extends GenerationOptions>(base: T): T {
     enable_thinking: false,
     max_tokens: Math.max(base.max_tokens ?? 0, 1200),
   };
+}
+
+const TINY_MODEL = /(^|[^\d.])(0?\.\d+|[12](\.\d+)?)b\b/i;
+
+/** Warnings shown next to the judge picker. The size check is a name heuristic (e.g. "1.7b"). */
+export function judgeWarnings(judgeLabel: string, contestantLabels: string[]): string[] {
+  const warnings: string[] = [];
+  if (contestantLabels.includes(judgeLabel))
+    warnings.push("Le juge est l'un des deux modèles comparés : son verdict risque d'être biaisé.");
+  if (TINY_MODEL.test(judgeLabel))
+    warnings.push(
+      "Ce modèle semble faire 2 milliards de paramètres ou moins : les scores seront peu fiables. Préférez un modèle de 4B ou plus.",
+    );
+  return warnings;
 }

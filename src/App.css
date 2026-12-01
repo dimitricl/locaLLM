@@ -1152,3 +1152,28 @@ html[data-theme="light"] .conversation-actions {
   color: #8d94a4;
   font-size: 11px;
 }
+
+/* One scroll container for messages, comparison cards, synthesis and scores. */
+.chat-scroll {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-color: #3a404d transparent;
+  scrollbar-width: thin;
+}
+.chat-scroll > * {
+  flex-shrink: 0;
+}
+.chat-scroll > .empty-chat {
+  flex-shrink: 1;
+}
+.chat-scroll .message-list {
+  flex: none;
+  overflow: visible;
+}

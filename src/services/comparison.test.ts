@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildJudgePrompt, judgeOptions, parseComparisonJudgeResponse } from "./comparison";
+import {
+  buildJudgePrompt,
+  judgeOptions,
+  judgeWarnings,
+  parseComparisonJudgeResponse,
+} from "./comparison";
 
 const entry = (accuracy: number) => ({
   accuracy,
@@ -116,5 +121,21 @@ describe("scores-first judge output", () => {
     expect(result.scores).toBeNull();
     expect(result.synthesis).toBe("Texte libre.");
     expect(result.error).toBeTruthy();
+  });
+});
+
+describe("judgeWarnings", () => {
+  const contestants = ["ollama · lfm3:1.7b", "ollama · gemma3:1b"];
+  it("warns when the judge is a contestant and when it looks tiny", () => {
+    expect(judgeWarnings("ollama · lfm3:1.7b", contestants)).toHaveLength(2);
+    expect(judgeWarnings("ollama · gemma3:1b", contestants)).toHaveLength(2);
+  });
+  it("is quiet for a distinct, larger judge", () => {
+    expect(judgeWarnings("ollama · gemma3:12b", contestants)).toEqual([]);
+    expect(judgeWarnings("ollama · qwen3:4b-instruct", contestants)).toEqual([]);
+    expect(judgeWarnings("ollama · qwen3:8b", contestants)).toEqual([]);
+  });
+  it("includes the identity note in the prompt", () => {
+    expect(buildJudgePrompt("q", "a", "b")).toContain("propre identité");
   });
 });

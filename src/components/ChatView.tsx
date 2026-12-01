@@ -1,7 +1,8 @@
-import { type DragEvent } from "react";
+import { useEffect, useRef, type DragEvent } from "react";
 import "highlight.js/styles/github-dark.css";
 import { Sparkles, Square, Send, RotateCcw, Edit3 } from "lucide-react";
 import { stopGeneration } from "../services/ollama";
+import { judgeWarnings } from "../services/comparison";
 import { MarkdownMessage } from "./MarkdownMessage";
 import type { Provider } from "../types";
 import type { AppController } from "../hooks/useAppController";
@@ -14,6 +15,7 @@ export function ChatView({ c }: { c: AppController }) {
     mlx,
     openai,
     selectedModel,
+    selectedProvider,
     comparisonMode,
     setComparisonMode,
     comparisonProvider,
@@ -46,169 +48,192 @@ export function ChatView({ c }: { c: AppController }) {
     regenerateLastAssistant,
     synthesizeComparison,
   } = c;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickToBottom = useRef(true);
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (el) stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  };
+  // Follow the stream unless the user scrolled up to read.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
+  }, [chatMessages, comparisonResults, synthesis, comparisonScores, reasoning]);
   return (
     <section className="chat-view">
-      {chatMessages.length === 0 && comparisonResults.length === 0 && (
-        <div className="empty-chat">
-          <div className="empty-icon">
-            <Sparkles size={24} />
+      <div className="chat-scroll" ref={scrollRef} onScroll={onScroll}>
+        {chatMessages.length === 0 && comparisonResults.length === 0 && (
+          <div className="empty-chat">
+            <div className="empty-icon">
+              <Sparkles size={24} />
+            </div>
+            <p className="eyebrow">Ready to connect</p>
+            <h2>Start a local conversation</h2>
+            <p className="welcome-copy">
+              Choose a provider and model from the top bar to begin chatting privately on your Mac.
+            </p>
           </div>
-          <p className="eyebrow">Ready to connect</p>
-          <h2>Start a local conversation</h2>
-          <p className="welcome-copy">
-            Choose a provider and model from the top bar to begin chatting privately on your Mac.
-          </p>
-        </div>
-      )}
-      {(chatMessages.length > 0 || reasoning) && (
-        <div className="message-list">
-          {reasoning && (
-            <div className="message reasoning">
-              <span>
-                <strong>Thinking</strong>
-                {reasoning}
-              </span>
-            </div>
-          )}
-          {chatMessages.map((chatMessage, index) => (
-            <div className={`message ${chatMessage.role}`} key={`${chatMessage.role}-${index}`}>
-              <div className="message-content">
-                {chatMessage.role === "assistant" ? (
-                  <MarkdownMessage
-                    content={chatMessage.content}
-                    live={generating && index === chatMessages.length - 1}
-                  />
-                ) : (
-                  chatMessage.content
-                )}
-                <small className="message-actions">
-                  {chatMessage.role === "user" ? (
-                    <button
-                      type="button"
-                      onClick={() => editUserMessage(index)}
-                      title="Edit and resend"
-                    >
-                      <Edit3 size={12} /> Edit
-                    </button>
-                  ) : index === chatMessages.length - 1 ? (
-                    <button type="button" onClick={regenerateLastAssistant} title="Regenerate">
-                      <RotateCcw size={12} /> Regenerate
-                    </button>
-                  ) : null}
-                </small>
-              </div>
-            </div>
-          ))}
-          {metrics && (
-            <div className="generation-metrics">
-              {metrics.eval_count !== null && <span>eval count: {metrics.eval_count} tokens</span>}
-              {metrics.eval_duration_ns !== null && metrics.eval_count !== null && (
+        )}
+        {(chatMessages.length > 0 || reasoning) && (
+          <div className="message-list">
+            {reasoning && (
+              <div className="message reasoning">
                 <span>
-                  eval rate: {(metrics.eval_count / (metrics.eval_duration_ns / 1e9)).toFixed(2)}{" "}
-                  tokens/s
+                  <strong>Thinking</strong>
+                  {reasoning}
                 </span>
-              )}
-              {metrics.eval_duration_ns !== null && (
-                <span>eval duration: {(metrics.eval_duration_ns / 1e9).toFixed(3)}s</span>
-              )}
-              {metrics.prompt_eval_count !== null && (
-                <span>prompt: {metrics.prompt_eval_count} tokens</span>
-              )}
-            </div>
-          )}
-          {searchResults.length > 0 && (
-            <div className="search-sources">
-              <strong>Sources</strong>
-              {searchResults.map((result) => (
-                <a href={result.url} target="_blank" rel="noreferrer" key={result.url}>
-                  {result.title}
-                </a>
+              </div>
+            )}
+            {chatMessages.map((chatMessage, index) => (
+              <div className={`message ${chatMessage.role}`} key={`${chatMessage.role}-${index}`}>
+                <div className="message-content">
+                  {chatMessage.role === "assistant" ? (
+                    <MarkdownMessage
+                      content={chatMessage.content}
+                      live={generating && index === chatMessages.length - 1}
+                    />
+                  ) : (
+                    chatMessage.content
+                  )}
+                  <small className="message-actions">
+                    {chatMessage.role === "user" ? (
+                      <button
+                        type="button"
+                        onClick={() => editUserMessage(index)}
+                        title="Edit and resend"
+                      >
+                        <Edit3 size={12} /> Edit
+                      </button>
+                    ) : index === chatMessages.length - 1 ? (
+                      <button type="button" onClick={regenerateLastAssistant} title="Regenerate">
+                        <RotateCcw size={12} /> Regenerate
+                      </button>
+                    ) : null}
+                  </small>
+                </div>
+              </div>
+            ))}
+            {metrics && (
+              <div className="generation-metrics">
+                {metrics.eval_count !== null && (
+                  <span>eval count: {metrics.eval_count} tokens</span>
+                )}
+                {metrics.eval_duration_ns !== null && metrics.eval_count !== null && (
+                  <span>
+                    eval rate: {(metrics.eval_count / (metrics.eval_duration_ns / 1e9)).toFixed(2)}{" "}
+                    tokens/s
+                  </span>
+                )}
+                {metrics.eval_duration_ns !== null && (
+                  <span>eval duration: {(metrics.eval_duration_ns / 1e9).toFixed(3)}s</span>
+                )}
+                {metrics.prompt_eval_count !== null && (
+                  <span>prompt: {metrics.prompt_eval_count} tokens</span>
+                )}
+              </div>
+            )}
+            {searchResults.length > 0 && (
+              <div className="search-sources">
+                <strong>Sources</strong>
+                {searchResults.map((result) => (
+                  <a href={result.url} target="_blank" rel="noreferrer" key={result.url}>
+                    {result.title}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {comparisonResults.length > 0 && (
+          <div className="comparison-grid">
+            {comparisonResults.map((result) => (
+              <article className="comparison-card" key={result.label}>
+                <strong>{result.label}</strong>
+                <div className="comparison-content">
+                  {result.content ? <MarkdownMessage content={result.content} /> : "Generating..."}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+        {(synthesis || synthesisError) && (
+          <article className="synthesis-card">
+            <strong>Comparison synthesis</strong>
+            {synthesisError && <p className="synthesis-error">{synthesisError}</p>}
+            <MarkdownMessage content={synthesis} />
+          </article>
+        )}
+        {comparisonScores && (
+          <section className="comparison-score" aria-label="Judge scores">
+            <strong>
+              Judge scores <small>(0–10)</small>
+            </strong>
+            <div className="score-grid">
+              {comparisonScores.map((score, index) => (
+                <div className="score-column" key={comparisonResults[index]?.label ?? index}>
+                  <strong>{comparisonResults[index]?.label ?? `Response ${index + 1}`}</strong>
+                  <span>
+                    Accuracy<b>{score.accuracy.toFixed(1)}</b>
+                  </span>
+                  <span>
+                    Length / relevance<b>{score.lengthRelevance.toFixed(1)}</b>
+                  </span>
+                  <span>
+                    Sources<b>{score.sources.toFixed(1)}</b>
+                  </span>
+                  <span>
+                    Hallucination risk<b>{score.hallucinationRisk.toFixed(1)}</b>
+                  </span>
+                </div>
               ))}
             </div>
-          )}
-        </div>
-      )}
-      {comparisonResults.length > 0 && (
-        <div className="comparison-grid">
-          {comparisonResults.map((result) => (
-            <article className="comparison-card" key={result.label}>
-              <strong>{result.label}</strong>
-              <div className="comparison-content">
-                {result.content ? <MarkdownMessage content={result.content} /> : "Generating..."}
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-      {(synthesis || synthesisError) && (
-        <article className="synthesis-card">
-          <strong>Comparison synthesis</strong>
-          {synthesisError && <p className="synthesis-error">{synthesisError}</p>}
-          <MarkdownMessage content={synthesis} />
-        </article>
-      )}
-      {comparisonScores && (
-        <section className="comparison-score" aria-label="Judge scores">
-          <strong>
-            Judge scores <small>(0–10)</small>
-          </strong>
-          <div className="score-grid">
-            {comparisonScores.map((score, index) => (
-              <div className="score-column" key={comparisonResults[index]?.label ?? index}>
-                <strong>{comparisonResults[index]?.label ?? `Response ${index + 1}`}</strong>
-                <span>
-                  Accuracy<b>{score.accuracy.toFixed(1)}</b>
-                </span>
-                <span>
-                  Length / relevance<b>{score.lengthRelevance.toFixed(1)}</b>
-                </span>
-                <span>
-                  Sources<b>{score.sources.toFixed(1)}</b>
-                </span>
-                <span>
-                  Hallucination risk<b>{score.hallucinationRisk.toFixed(1)}</b>
-                </span>
-              </div>
+          </section>
+        )}
+        {comparisonResults.length === 2 && !generating && (
+          <div className="synthesis-controls">
+            <span>Modèle juge</span>
+            <select
+              value={judgeProvider}
+              onChange={(event) => {
+                setJudgeProvider(event.target.value as Provider);
+                setJudgeModel("");
+              }}
+            >
+              <option value="ollama">Ollama</option>
+              <option value="mlx">MLX-LM</option>
+              <option value="openai">OpenAI-compatible</option>
+            </select>
+            <select value={judgeModel} onChange={(event) => setJudgeModel(event.target.value)}>
+              <option value="">Use active model when applicable</option>
+              {(judgeProvider === "ollama"
+                ? ollama?.models.map((model) => model.name)
+                : judgeProvider === "mlx"
+                  ? mlx?.server_models.map((model) => model.id)
+                  : openai?.models.map((model) => model.id)
+              )?.map((model) => (
+                <option value={model} key={model}>
+                  {model}
+                </option>
+              ))}
+            </select>
+            <button
+              className="synthesis-button"
+              type="button"
+              onClick={() => void synthesizeComparison()}
+            >
+              Synthesize comparison
+            </button>
+            {judgeWarnings(
+              `${judgeProvider} · ${judgeModel || (judgeProvider === selectedProvider ? selectedModel : "")}`,
+              comparisonResults.map((result) => result.label),
+            ).map((warning) => (
+              <p className="synthesis-error" key={warning} style={{ flexBasis: "100%" }}>
+                {warning}
+              </p>
             ))}
           </div>
-        </section>
-      )}
-      {comparisonResults.length === 2 && !generating && (
-        <div className="synthesis-controls">
-          <span>Judge model</span>
-          <select
-            value={judgeProvider}
-            onChange={(event) => {
-              setJudgeProvider(event.target.value as Provider);
-              setJudgeModel("");
-            }}
-          >
-            <option value="ollama">Ollama</option>
-            <option value="mlx">MLX-LM</option>
-            <option value="openai">OpenAI-compatible</option>
-          </select>
-          <select value={judgeModel} onChange={(event) => setJudgeModel(event.target.value)}>
-            <option value="">Use active model when applicable</option>
-            {(judgeProvider === "ollama"
-              ? ollama?.models.map((model) => model.name)
-              : judgeProvider === "mlx"
-                ? mlx?.server_models.map((model) => model.id)
-                : openai?.models.map((model) => model.id)
-            )?.map((model) => (
-              <option value={model} key={model}>
-                {model}
-              </option>
-            ))}
-          </select>
-          <button
-            className="synthesis-button"
-            type="button"
-            onClick={() => void synthesizeComparison()}
-          >
-            Synthesize comparison
-          </button>
-        </div>
-      )}
+        )}
+      </div>
       {documentNotice && (
         <p className="document-notice" style={{ whiteSpace: "pre-line" }}>
           {documentNotice}
