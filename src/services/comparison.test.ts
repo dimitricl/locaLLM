@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseComparisonJudgeResponse } from "./comparison";
+import { buildJudgePrompt, judgeOptions, parseComparisonJudgeResponse } from "./comparison";
 
 const entry = (accuracy: number) => ({
   accuracy,
@@ -62,5 +62,59 @@ describe("parseComparisonJudgeResponse", () => {
   it("rejects a wrong number of scores", () => {
     const result = parseComparisonJudgeResponse(JSON.stringify({ scores: [entry(5)] }));
     expect(result.scores).toBeNull();
+  });
+});
+
+describe("judge prompt and options", () => {
+  it("includes the question, anonymous answers, and asks for scores before the synthesis", () => {
+    const prompt = buildJudgePrompt("Capitale de l'Australie ?", "Canberra", "Sydney");
+    expect(prompt).toContain("Question :\nCapitale de l'Australie ?");
+    expect(prompt).toContain("Réponse 1 :\nCanberra");
+    expect(prompt).toContain("Réponse 2 :\nSydney");
+    expect(prompt.indexOf('"scores"')).toBeLessThan(prompt.indexOf('"synthesis"'));
+  });
+
+  it("ignores the chat system prompt, thinking and seed, and keeps room for the JSON", () => {
+    const options = judgeOptions({
+      system_prompt: "Réponds en pirate",
+      temperature: 1.2,
+      max_tokens: 300,
+      enable_thinking: true,
+      seed: 7,
+      top_p: 0.5,
+    });
+    expect(options).toMatchObject({ system_prompt: "", temperature: 0.1, enable_thinking: false });
+    expect(options.seed).toBeUndefined();
+    expect(options.max_tokens).toBe(1200);
+    expect(options.top_p).toBe(0.5);
+    expect(judgeOptions({ max_tokens: 4000 }).max_tokens).toBe(4000);
+  });
+});
+
+describe("scores-first judge output", () => {
+  it("keeps the scores when the synthesis is cut off by the token limit", () => {
+    const raw =
+      '{"scores":[{"accuracy":9,"length_relevance":8,"sources":0,"hallucination_risk":1},{"accuracy":2,"length_relevance":6,"sources":0,"hallucination_risk":8}],"synthesis":"La réponse 1 est exacte, la';
+    const result = parseComparisonJudgeResponse(raw);
+    expect(result.scores).toHaveLength(2);
+    expect(result.scores?.[0].accuracy).toBe(9);
+    expect(result.synthesis).toContain("La réponse 1 est exacte");
+  });
+
+  it("keeps the scores when the judge leaves a trailing comma (seen with lfm3:1.7b)", () => {
+    const raw =
+      '{\n "scores": [\n {"accuracy": 10, "length_relevance": 7, "sources": 0, "hallucination_risk": 0},\n {"accuracy": 0, "length_relevance": 6, "sources": 0, "hallucination_risk": 9},\n ],\n "synthesis": "ok"\n}';
+    const result = parseComparisonJudgeResponse(raw);
+    expect(result.error).toBeUndefined();
+    expect(result.scores?.[1].hallucinationRisk).toBe(9);
+  });
+
+  it("reports an error and keeps the raw text when no scores can be recovered (misspelled key)", () => {
+    const raw =
+      '{"scores":[{"accuracy":0,"length_relevance":4,"sources":0,"hallucination_risk":0},{"accuracy":0,"length_relevance":3,"sources":0,"hallucation_risk":0}],"synthesis":"Texte libre."}';
+    const result = parseComparisonJudgeResponse(raw);
+    expect(result.scores).toBeNull();
+    expect(result.synthesis).toBe("Texte libre.");
+    expect(result.error).toBeTruthy();
   });
 });

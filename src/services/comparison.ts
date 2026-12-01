@@ -1,3 +1,5 @@
+import type { GenerationOptions } from "./mlx";
+
 export type ComparisonScore = {
   accuracy: number;
   lengthRelevance: number;
@@ -98,9 +100,11 @@ const numbersFor = (text: string, key: string) =>
  * Recover the synthesis text and, when each metric appears exactly twice, the scores.
  */
 function salvageMalformedJudgeResponse(text: string): ParsedComparison | null {
-  const synthesisMatch = text.match(/"(?:synthesis|conclusion|summary)"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-  if (!synthesisMatch) return null;
-  let synthesis = synthesisMatch[1];
+  // The closing quote is optional: a judge cut off by the token limit leaves the synthesis open.
+  const synthesisMatch = text.match(
+    /"(?:synthesis|conclusion|summary)"\s*:\s*"((?:[^"\\]|\\.)*)"?/,
+  );
+  let synthesis = synthesisMatch?.[1] ?? "";
   try {
     synthesis = JSON.parse(`"${synthesis}"`) as string;
   } catch {
@@ -113,7 +117,7 @@ function salvageMalformedJudgeResponse(text: string): ParsedComparison | null {
   const complete = [accuracy, lengthRelevance, sources, hallucinationRisk].every(
     (values) => values.length === 2,
   );
-  if (!complete) return { synthesis, scores: null, error: SCORING_ERROR };
+  if (!complete) return synthesisMatch ? { synthesis, scores: null, error: SCORING_ERROR } : null;
   return {
     synthesis,
     scores: [0, 1].map((index) => ({
@@ -122,5 +126,40 @@ function salvageMalformedJudgeResponse(text: string): ParsedComparison | null {
       sources: clampScore(sources[index]) as number,
       hallucinationRisk: clampScore(hallucinationRisk[index]) as number,
     })),
+  };
+}
+
+/**
+ * Judge prompt. Scores come BEFORE the synthesis so a rambling small model cannot run out of
+ * tokens before emitting them, and the question is included so accuracy can be judged at all.
+ * Model names are left out (anonymous "Réponse 1/2") to avoid brand bias.
+ */
+export function buildJudgePrompt(question: string, first: string, second: string): string {
+  const schema =
+    '{"scores":[{"accuracy":0,"length_relevance":0,"sources":0,"hallucination_risk":0},{"accuracy":0,"length_relevance":0,"sources":0,"hallucination_risk":0}],"synthesis":"..."}';
+  return `Tu es un juge impartial. Voici une question et deux réponses. Évalue chaque réponse par rapport à la question.
+Réponds UNIQUEMENT avec un objet JSON valide, sans markdown ni texte autour, exactement de cette forme (scores d'abord, synthèse en dernier) :
+${schema}
+Règles : "scores" contient exactement deux objets, dans l'ordre Réponse 1 puis Réponse 2. Chaque score est un ENTIER de 0 à 10 (pas de décimale, pas d'échelle 0-1). accuracy = exactitude factuelle (10 = tout est exact). length_relevance = longueur et pertinence par rapport à la question. sources = qualité et présence des sources (0 si aucune n'est citée). hallucination_risk = risque d'affirmations inventées (10 = risque élevé). "synthesis" = 2 phrases maximum, en français, sur la meilleure réponse et pourquoi.
+
+Question :
+${question}
+
+Réponse 1 :
+${first}
+
+Réponse 2 :
+${second}`;
+}
+
+/** Judge sampling: ignore the user's chat system prompt/seed/thinking and leave room for the JSON. */
+export function judgeOptions<T extends GenerationOptions>(base: T): T {
+  return {
+    ...base,
+    system_prompt: "",
+    temperature: 0.1,
+    seed: undefined,
+    enable_thinking: false,
+    max_tokens: Math.max(base.max_tokens ?? 0, 1200),
   };
 }

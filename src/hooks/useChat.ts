@@ -53,6 +53,7 @@ interface UseChatParams {
   synthesisRequestRef: MutableRefObject<string>;
   synthesisBufferRef: MutableRefObject<string>;
   autoScoredComparisonRef: MutableRefObject<string>;
+  comparisonQuestionRef: MutableRefObject<string>;
 }
 
 export function useChat({
@@ -86,6 +87,7 @@ export function useChat({
   synthesisRequestRef,
   synthesisBufferRef,
   autoScoredComparisonRef,
+  comparisonQuestionRef,
 }: UseChatParams) {
   const requestMetricsRef = useRef(new Map<string, { provider: Provider; model: string }>());
 
@@ -330,6 +332,7 @@ export function useChat({
         setComparisonScores(null);
         setSynthesisError("");
         autoScoredComparisonRef.current = "";
+        comparisonQuestionRef.current = content;
         const secondRequestId = crypto.randomUUID();
         requestMetricsRef.current.set(secondRequestId, {
           provider: comparisonProvider,

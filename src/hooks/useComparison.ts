@@ -9,7 +9,7 @@ import {
 import { startMlxChat, type GenerationOptions } from "../services/mlx";
 import { startOllamaChat } from "../services/ollama";
 import { startOpenAiChat } from "../services/openai";
-import type { ComparisonScore } from "../services/comparison";
+import { buildJudgePrompt, judgeOptions, type ComparisonScore } from "../services/comparison";
 import type { Provider, ProviderConfig } from "../types";
 
 interface UseComparisonParams {
@@ -47,21 +47,19 @@ export function useComparison({
   const synthesisRequestRef = useRef("");
   const synthesisBufferRef = useRef("");
   const autoScoredComparisonRef = useRef("");
+  // Raw question of the current comparison (set by the chat flow), given to the judge.
+  const comparisonQuestionRef = useRef("");
 
   async function synthesizeComparison() {
     const model = judgeModel || (judgeProvider === selectedProvider ? selectedModel : "");
     if (comparisonResults.length !== 2 || !model || generating) return;
     const requestId = crypto.randomUUID();
-    const prompt = `Tu es un juge impartial. Compare ces deux réponses au même sujet et évalue chacune, puis donne une synthèse libre concise en français.
-Réponds UNIQUEMENT avec un objet JSON valide (sans markdown) selon exactement ce schéma :
-{"synthesis":"conclusion libre en français","scores":[{"accuracy":0,"length_relevance":0,"sources":0,"hallucination_risk":0},{"accuracy":0,"length_relevance":0,"sources":0,"hallucination_risk":0}]}
-Le tableau scores doit contenir exactement deux objets, dans le même ordre que les réponses. Les scores sont de 0 à 10. accuracy = exactitude factuelle, length_relevance = longueur et pertinence, sources = qualité et présence des sources, hallucination_risk = risque d’affirmations inventées (10 = risque élevé).
-
-Réponse 1 (${comparisonResults[0].label}):
-${comparisonResults[0].content}
-
-Réponse 2 (${comparisonResults[1].label}):
-${comparisonResults[1].content}`;
+    const prompt = buildJudgePrompt(
+      comparisonQuestionRef.current || "(question non disponible)",
+      comparisonResults[0].content,
+      comparisonResults[1].content,
+    );
+    const options = judgeOptions(generationOptions);
     synthesisRequestRef.current = requestId;
     requestIdRef.current = requestId;
     comparisonRequestsRef.current.clear();
@@ -77,7 +75,7 @@ ${comparisonResults[1].content}`;
           [{ role: "user", content: prompt }],
           requestId,
           config.ollamaUrl,
-          generationOptions,
+          options,
         );
       else if (judgeProvider === "mlx")
         await startMlxChat(
@@ -85,7 +83,7 @@ ${comparisonResults[1].content}`;
           [{ role: "user", content: prompt }],
           requestId,
           config.mlxUrl,
-          generationOptions,
+          options,
         );
       else
         await startOpenAiChat(
@@ -94,7 +92,7 @@ ${comparisonResults[1].content}`;
           requestId,
           config.openaiUrl,
           config.openaiKey,
-          generationOptions,
+          options,
         );
     } catch (error) {
       setSynthesis(`Error: ${String(error)}`);
@@ -162,6 +160,7 @@ ${comparisonResults[1].content}`;
     synthesisRequestRef,
     synthesisBufferRef,
     autoScoredComparisonRef,
+    comparisonQuestionRef,
     synthesizeComparison,
     synthesizeComparisonRef,
   };

@@ -109,6 +109,7 @@ export function useAppController() {
     synthesisRequestRef,
     synthesisBufferRef,
     autoScoredComparisonRef,
+    comparisonQuestionRef,
     synthesizeComparison,
     synthesizeComparisonRef,
   } = useComparison({
@@ -234,6 +235,7 @@ export function useAppController() {
     synthesisRequestRef,
     synthesisBufferRef,
     autoScoredComparisonRef,
+    comparisonQuestionRef,
   });
 
   useEffect(() => {

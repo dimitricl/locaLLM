@@ -8,3 +8,4 @@
 - 2026-11-16: memory moved docs/ai → docs/ctx — align with MacBook convention (supersedes the path in the 2026-11-13 entry).
 - 2026-12-01: RAG stores passages + f32 blob embeddings in SQLite, embeds lazily with a time budget, and reports its mode (embeddings/keywords) to the UI — whole-document vectors returned the start of long files and failed silently.
 - 2026-12-01: Autosave keeps the existing title/created_at (rename was overwritten); caveat: if the conversation is absent from the search-filtered sidebar list, the title is derived again.
+- 2026-12-01: Judge prompt puts scores before the synthesis and includes the question; judge ignores chat sampling settings (judgeOptions) — measured on live Ollama, see PROJECT_STATUS.
