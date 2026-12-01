@@ -6,3 +6,5 @@
 - 2026-11-14: Ollama payload sends `think` only when `enable_thinking` is set; frontend always sends it (default false) — avoids empty answers from thinking models. MLX already handles `enable_thinking` separately.
 - 2026-11-14: Judge parser salvages almost-JSON heuristically instead of failing — small judges (1.7B) often produce malformed JSON; a larger judge model is the real fix.
 - 2026-11-16: memory moved docs/ai → docs/ctx — align with MacBook convention (supersedes the path in the 2026-11-13 entry).
+- 2026-12-01: RAG stores passages + f32 blob embeddings in SQLite, embeds lazily with a time budget, and reports its mode (embeddings/keywords) to the UI — whole-document vectors returned the start of long files and failed silently.
+- 2026-12-01: Autosave keeps the existing title/created_at (rename was overwritten); caveat: if the conversation is absent from the search-filtered sidebar list, the title is derived again.

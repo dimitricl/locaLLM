@@ -6,14 +6,25 @@ export type DocumentSummary = {
   extension: string;
   size_bytes: number;
   created_at: string;
+  /** Passages the document is split into. */
+  passages: number;
+  /** Passages with an embedding; semantic search needs all of them. */
+  indexed: number;
+};
+
+export type Retrieval = {
+  context: string;
+  mode: "embeddings" | "keywords" | "none";
+  passages: number;
+  warning: string | null;
 };
 
 export const listDocuments = () => invoke<DocumentSummary[]>("list_documents");
-export const importDocument = (id: string, name: string, content: string) =>
-  invoke<DocumentSummary>("import_document", { id, name, content });
+export const importDocument = (id: string, name: string, content: string, baseUrl?: string) =>
+  invoke<DocumentSummary>("import_document", { id, name, content, baseUrl });
 export const deleteDocument = (id: string) => invoke<void>("delete_document", { id });
 export const retrieveDocumentContext = (selectedIds: string[], query: string, baseUrl?: string) =>
-  invoke<string>("retrieve_document_context", { selectedIds, query, baseUrl });
+  invoke<Retrieval>("retrieve_document_context", { selectedIds, query, baseUrl });
 
 /** Max size of a file sent to the backend for text extraction (mirrors MAX_FILE_BYTES in extract.rs). */
 export const MAX_IMPORT_BYTES = 50 * 1024 * 1024;

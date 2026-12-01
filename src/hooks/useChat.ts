@@ -35,6 +35,7 @@ interface UseChatParams {
   setGenerating: Dispatch<SetStateAction<boolean>>;
   requestIdRef: MutableRefObject<string>;
   setDocumentError: Dispatch<SetStateAction<string>>;
+  setDocumentNotice: Dispatch<SetStateAction<string>>;
   selectedDocumentIds: string[];
   config: ProviderConfig;
   generationConfig: GenerationConfig;
@@ -67,6 +68,7 @@ export function useChat({
   setGenerating,
   requestIdRef,
   setDocumentError,
+  setDocumentNotice,
   selectedDocumentIds,
   config,
   generationConfig,
@@ -245,16 +247,28 @@ export function useChat({
     if (!content || !selectedModel || generating || (comparisonMode && !comparisonModel)) return;
     const nextRequestId = crypto.randomUUID();
     let prompt = content;
-    let documentContext: string;
-    try {
-      documentContext = await retrieveDocumentContext(
-        selectedDocumentIds,
-        content,
-        config.ollamaUrl,
-      );
-    } catch (error) {
-      setDocumentError(`Unable to retrieve local documents: ${String(error)}`);
-      return;
+    let documentContext = "";
+    setDocumentError("");
+    setDocumentNotice("");
+    if (selectedDocumentIds.length) {
+      try {
+        const retrieval = await retrieveDocumentContext(
+          selectedDocumentIds,
+          content,
+          config.ollamaUrl,
+        );
+        documentContext = retrieval.context;
+        const label =
+          retrieval.mode === "embeddings"
+            ? `Documents : ${retrieval.passages} passage(s) trouvés par recherche sémantique.`
+            : retrieval.mode === "keywords"
+              ? `Documents : ${retrieval.passages} passage(s) trouvés par mots-clés.`
+              : "Documents : aucun passage utilisé.";
+        setDocumentNotice(retrieval.warning ? `${label}\n${retrieval.warning}` : label);
+      } catch (error) {
+        setDocumentError(`Impossible de lire les documents locaux : ${String(error)}`);
+        return;
+      }
     }
     if (documentContext) {
       prompt += `\n\nContexte des documents locaux sélectionnés. Utilise-le comme source, et indique le nom du document lorsque pertinent :${documentContext}`;

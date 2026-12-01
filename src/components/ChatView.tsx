@@ -40,6 +40,7 @@ export function ChatView({ c }: { c: AppController }) {
     messageInputRef,
     addDroppedFiles,
     documentError,
+    documentNotice,
     sendMessage,
     editUserMessage,
     regenerateLastAssistant,
@@ -207,6 +208,11 @@ export function ChatView({ c }: { c: AppController }) {
             Synthesize comparison
           </button>
         </div>
+      )}
+      {documentNotice && (
+        <p className="document-notice" style={{ whiteSpace: "pre-line" }}>
+          {documentNotice}
+        </p>
       )}
       {documentError && (
         <p className="synthesis-error" style={{ whiteSpace: "pre-line" }}>

@@ -7,13 +7,15 @@ import {
   type DocumentSummary,
 } from "../services/documents";
 
-export function useDocuments(setMessage: Dispatch<SetStateAction<string>>) {
+export function useDocuments(setMessage: Dispatch<SetStateAction<string>>, ollamaUrl: string) {
   const [dragActive, setDragActive] = useState(false);
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>(
     () => JSON.parse(localStorage.getItem("locallm-selected-documents") ?? "[]") as string[],
   );
   const [documentError, setDocumentError] = useState("");
+  // Neutral info about the last retrieval (mode, passages, fallback reason), not an error.
+  const [documentNotice, setDocumentNotice] = useState("");
 
   useEffect(() => {
     listDocuments()
@@ -52,7 +54,7 @@ export function useDocuments(setMessage: Dispatch<SetStateAction<string>>) {
     try {
       for (const file of files) {
         const content = await extractDocumentText(file);
-        await importDocument(crypto.randomUUID(), file.name, content);
+        await importDocument(crypto.randomUUID(), file.name, content, ollamaUrl);
       }
       setDocuments(await listDocuments());
     } catch (error) {
@@ -82,6 +84,8 @@ export function useDocuments(setMessage: Dispatch<SetStateAction<string>>) {
     setSelectedDocumentIds,
     documentError,
     setDocumentError,
+    documentNotice,
+    setDocumentNotice,
     addDroppedFiles,
     handleDocumentImport,
     handleDocumentDelete,

@@ -54,16 +54,17 @@ export function SettingsView({ c }: { c: AppController }) {
       <div className="settings-form">
         <p className="eyebrow settings-heading">Local documents</p>
         <p className="welcome-copy">
-          Import TXT, Markdown and common source files. Files stay local and are limited to 512 KiB
-          each.
+          Importez PDF, Word, Excel, Markdown, texte… Les fichiers restent en local (2 Mio de texte
+          maximum). Chaque document est découpé en passages, et seuls les passages les plus
+          pertinents sont envoyés au modèle.
         </p>
         <label className="document-import">
-          <FileText size={16} /> Import documents
+          <FileText size={16} /> Importer des documents
           <input type="file" multiple onChange={(event) => void handleDocumentImport(event)} />
         </label>
         {documentError && <p className="synthesis-error">{documentError}</p>}
         <div className="document-list">
-          {documents.length === 0 && <small>No imported documents.</small>}
+          {documents.length === 0 && <small>Aucun document importé.</small>}
           {documents.map((document) => (
             <label className="checkbox-label" key={document.id}>
               <input
@@ -78,7 +79,13 @@ export function SettingsView({ c }: { c: AppController }) {
                 }
               />
               <span>
-                {document.name} <small>{Math.ceil(document.size_bytes / 1024)} KiB</small>
+                {document.name}{" "}
+                <small>
+                  {Math.ceil(document.size_bytes / 1024)} Kio · {document.passages} passage(s) ·{" "}
+                  {document.indexed === document.passages
+                    ? "indexé"
+                    : `${document.indexed}/${document.passages} indexés (mots-clés en attendant)`}
+                </small>
               </span>
               <button
                 type="button"
@@ -89,7 +96,7 @@ export function SettingsView({ c }: { c: AppController }) {
                   void handleDocumentDelete(document.id);
                 }}
               >
-                Remove
+                Retirer
               </button>
             </label>
           ))}

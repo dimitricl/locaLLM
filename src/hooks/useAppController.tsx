@@ -58,10 +58,12 @@ export function useAppController() {
     setSelectedDocumentIds,
     documentError,
     setDocumentError,
+    documentNotice,
+    setDocumentNotice,
     addDroppedFiles,
     handleDocumentImport,
     handleDocumentDelete,
-  } = useDocuments(setMessage);
+  } = useDocuments(setMessage, config.ollamaUrl);
   const {
     localTools,
     setLocalTools,
@@ -214,6 +216,7 @@ export function useAppController() {
     setGenerating,
     requestIdRef,
     setDocumentError,
+    setDocumentNotice,
     selectedDocumentIds,
     config,
     generationConfig,
@@ -318,6 +321,7 @@ export function useAppController() {
     setSelectedDocumentIds,
     documentError,
     setDocumentError,
+    documentNotice,
     localTools,
     setLocalTools,
     selectedFiles,
