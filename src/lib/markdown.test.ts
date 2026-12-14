@@ -16,6 +16,15 @@ describe("normalizeMarkdown", () => {
     expect(normalizeMarkdown(code)).toBe(code);
   });
 
+  it("keeps lists, quotes and headings that use double spaces", () => {
+    const list = "*   **A:** one\n*   **B:** two\n\n1.  first\n2.  second\n> a  b\n## c  d";
+    expect(normalizeMarkdown(list)).toBe(list);
+  });
+
+  it("does not turn a single sentence with a double space into a table", () => {
+    expect(normalizeMarkdown("Bonjour.  Voici la suite.")).toBe("Bonjour.  Voici la suite.");
+  });
+
   it("stays fast on very long messages", () => {
     const long = Array.from({ length: 20000 }, (_, i) => `line ${i}`).join("\n");
     const start = performance.now();

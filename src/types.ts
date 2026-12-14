@@ -9,7 +9,6 @@ export type ProviderConfig = {
   openaiKey: string;
 };
 export type GenerationConfig = GenerationPresetConfig;
-export type Theme = "dark" | "light" | "system";
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 export type GenerationMetrics = {

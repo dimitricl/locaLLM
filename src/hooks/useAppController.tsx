@@ -9,13 +9,12 @@ import { useDocuments } from "./useDocuments";
 import { useGenerationSettings } from "./useGenerationSettings";
 import { useLocalTools } from "./useLocalTools";
 import { useProviders } from "./useProviders";
-import type { View, Theme, ChatMessage, GenerationMetrics } from "../types";
+import type { View, ChatMessage, GenerationMetrics } from "../types";
+import { useTheme } from "./useTheme";
 
 export function useAppController() {
   const [view, setView] = useState<View>("chat");
-  const [theme, setTheme] = useState<Theme>(
-    () => (localStorage.getItem("locallm-theme") as Theme | null) ?? "dark",
-  );
+  const themeState = useTheme();
   const [message, setMessage] = useState("");
   const {
     ollama,
@@ -178,24 +177,6 @@ export function useAppController() {
   }, [selectedProvider, selectedModel, metrics]);
 
   useEffect(() => {
-    const root = document.documentElement;
-    const applyTheme = () => {
-      const isDark =
-        theme === "dark" ||
-        (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-      root.dataset.theme = isDark ? "dark" : "light";
-    };
-    applyTheme();
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    media.addEventListener("change", applyTheme);
-    return () => media.removeEventListener("change", applyTheme);
-  }, [theme]);
-
-  useEffect(() => {
-    localStorage.setItem("locallm-theme", theme);
-  }, [theme]);
-
-  useEffect(() => {
     const textarea = messageInputRef.current;
     if (!textarea) return;
     textarea.style.height = "auto";
@@ -257,8 +238,7 @@ export function useAppController() {
   return {
     view,
     setView,
-    theme,
-    setTheme,
+    ...themeState,
     message,
     setMessage,
     conversationSearch,

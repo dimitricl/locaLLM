@@ -6,13 +6,11 @@ import {
   type LocalToolsConfig,
 } from "../services/secureTools";
 import {} from "./MarkdownMessage";
-import type { Theme } from "../types";
+import { ThemeSettings } from "./ThemeSettings";
 import type { AppController } from "../hooks/useAppController";
 
 export function SettingsView({ c }: { c: AppController }) {
   const {
-    theme,
-    setTheme,
     selectedProvider,
     selectedModel,
     config,
@@ -445,15 +443,8 @@ export function SettingsView({ c }: { c: AppController }) {
         >
           Save generation settings
         </button>
-        <p className="eyebrow settings-heading">Appearance</p>
-        <label>
-          Theme
-          <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
-            <option value="dark">Dark</option>
-            <option value="light">Light</option>
-            <option value="system">System</option>
-          </select>
-        </label>
+        <p className="eyebrow settings-heading">Apparence</p>
+        <ThemeSettings c={c} />
       </div>
     </section>
   );

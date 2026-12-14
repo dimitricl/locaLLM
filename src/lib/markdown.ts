@@ -3,6 +3,9 @@ const isFence = (line: string) => {
   return trimmed.startsWith("```") || trimmed.startsWith("~~~");
 };
 
+/** List items, quotes and headings often contain double spaces but are never table rows. */
+const isBlockMarker = (line: string) => /^\s*([-*+]\s|\d+[.)]\s|>|#{1,6}\s)/.test(line);
+
 /**
  * Turns whitespace-aligned columns into GFM tables and adds missing header separators.
  * Lines inside code fences are left untouched. Runs in linear time (single fence-tracking pass
@@ -18,12 +21,13 @@ export function normalizeMarkdown(content: string): string {
       inCode = !inCode;
       return line;
     }
-    if (inCode || !line.includes("  ")) return line;
+    if (inCode || isBlockMarker(line) || !line.includes("  ")) return line;
     const columns = line.trim().split(/\s{2,}/);
     if (columns.length < 2) return line;
     const previous = lines[index - 1]?.trim() ?? "";
     const next = lines[index + 1]?.trim() ?? "";
-    const looksLikeTable = index === 0 || previous.includes("  ") || next.includes("  ");
+    const isRow = (other: string) => !isBlockMarker(other) && other.includes("  ");
+    const looksLikeTable = isRow(previous) || isRow(next);
     return looksLikeTable ? `| ${columns.join(" | ")} |` : line;
   });
 
