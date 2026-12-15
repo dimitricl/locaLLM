@@ -43,6 +43,9 @@ export function ChatView({ c }: { c: AppController }) {
     addDroppedFiles,
     documentError,
     documentNotice,
+    documents,
+    selectedDocumentIds,
+    setSelectedDocumentIds,
     sendMessage,
     editUserMessage,
     regenerateLastAssistant,
@@ -234,6 +237,34 @@ export function ChatView({ c }: { c: AppController }) {
           </div>
         )}
       </div>
+      {documents.length > 0 && (
+        <div className="document-chips" aria-label="Documents utilisés pour répondre">
+          <small>
+            {selectedDocumentIds.length
+              ? "Documents utilisés (RAG) :"
+              : "Aucun document sélectionné : coche-en un pour que le modèle le lise :"}
+          </small>
+          {documents.map((document) => {
+            const active = selectedDocumentIds.includes(document.id);
+            return (
+              <button
+                type="button"
+                key={document.id}
+                className={`document-chip ${active ? "active" : ""}`}
+                aria-pressed={active}
+                onClick={() =>
+                  setSelectedDocumentIds((current) =>
+                    active ? current.filter((id) => id !== document.id) : [...current, document.id],
+                  )
+                }
+              >
+                {active ? "✓ " : ""}
+                {document.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {documentNotice && (
         <p className="document-notice" style={{ whiteSpace: "pre-line" }}>
           {documentNotice}
