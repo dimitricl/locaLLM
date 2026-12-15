@@ -14,3 +14,6 @@
 - 2026-12-15: Retrieved doc/web context lives in `ChatMessage.context` and is attached only to the last user turn — it used to be concatenated into the stored message (bloated history, broke regenerate/edit, overflowed the 4096 window).
 - 2026-12-15: Retrieval fuses cosine and BM25 ranks (RRF k=60) so exact names/numbers still match; web search only fetches public hosts (redirects checked) and marks fetched content as untrusted in the prompt.
 - 2026-12-15: Embedding model is a runtime setting (`set_embedding_model`, static in `documents.rs`); passages embedded with another model are re-embedded lazily.
+- 2026-12-15: Images are sent as base64 in Ollama `messages[].images` only and are not persisted (size); other providers refuse them in the UI.
+- 2026-12-15: Retrieval query for short/pronoun follow-ups prepends the previous user question (heuristic, no LLM call).
+- 2026-12-15: No new dependency without asking — Keychain, OCR, React testing library and auto-update were left out.
