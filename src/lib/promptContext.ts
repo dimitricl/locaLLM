@@ -11,10 +11,11 @@ const MIN_CONTEXT_CHARS = 1500;
  */
 export function toProviderMessages(
   messages: ChatMessage[],
-): Array<{ role: string; content: string }> {
+): Array<{ role: string; content: string; images?: string[] }> {
   const lastUser = messages.map((item) => item.role).lastIndexOf("user");
   return messages.map((item, index) => ({
     role: item.role,
+    ...(item.images?.length ? { images: item.images } : {}),
     content:
       index === lastUser && item.context
         ? `${item.context}\n\nQuestion : ${item.content}`
@@ -37,4 +38,19 @@ export function contextCharBudget(options: {
   const windowChars = (options.contextLength - answerTokens) * CHARS_PER_TOKEN;
   const free = windowChars - options.historyChars - options.questionChars - options.extraChars;
   return Math.max(MIN_CONTEXT_CHARS, free - 600);
+}
+
+const FOLLOW_UP_START =
+  /^(et|mais|donc|alors|ça|ca|cela|ce|cet|cette|ces|il|elle|ils|elles|y|en|aussi|pourquoi|comment|combien|quand|où|ou|and|also|why|how|what about|it|that|this)\b/i;
+
+/**
+ * Query used to search the documents. A short or pronoun-led follow-up ("et en 2023 ?") means
+ * nothing alone, so the previous user question is prepended; a self-contained question is kept.
+ */
+export function buildRetrievalQuery(question: string, history: ChatMessage[]): string {
+  const trimmed = question.trim();
+  const previous = [...history].reverse().find((item) => item.role === "user");
+  if (!previous) return trimmed;
+  const followUp = trimmed.length < 40 || FOLLOW_UP_START.test(trimmed);
+  return followUp ? `${previous.content.trim().slice(0, 300)} ${trimmed}` : trimmed;
 }

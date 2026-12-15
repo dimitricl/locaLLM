@@ -2,6 +2,7 @@ mod database;
 mod documents;
 mod extract;
 mod providers;
+mod ranking;
 mod secure_tools;
 mod web;
 use providers::ollama::GenerationState;
@@ -16,6 +17,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             providers::ollama::ollama_status,
             providers::ollama::ollama_chat,
+            providers::ollama::ollama_pull,
             providers::ollama::stop_ollama_generation,
             providers::ollama::stop_generation,
             providers::mlx::mlx_status,

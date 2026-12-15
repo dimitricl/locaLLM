@@ -36,7 +36,7 @@ export type OllamaChatEvent = {
 
 export function startOllamaChat(
   model: string,
-  messages: Array<{ role: string; content: string }>,
+  messages: Array<{ role: string; content: string; images?: string[] }>,
   requestId: string,
   baseUrl?: string,
   options?: GenerationOptions,
@@ -54,4 +54,21 @@ export function stopGeneration(): Promise<void> {
 
 export function listenToOllamaChat(handler: (event: OllamaChatEvent) => void): Promise<UnlistenFn> {
   return listen<OllamaChatEvent>("ollama://chat", (event) => handler(event.payload));
+}
+
+export type OllamaPullEvent = {
+  model: string;
+  status: string;
+  completed: number | null;
+  total: number | null;
+  done: boolean;
+  error: string | null;
+};
+
+export function pullOllamaModel(model: string, baseUrl?: string): Promise<void> {
+  return invoke("ollama_pull", { model, baseUrl });
+}
+
+export function listenToOllamaPull(handler: (event: OllamaPullEvent) => void): Promise<UnlistenFn> {
+  return listen<OllamaPullEvent>("ollama://pull", (event) => handler(event.payload));
 }

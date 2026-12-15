@@ -17,6 +17,8 @@ export type ChatMessage = {
   content: string;
   /** Retrieved document/web context for this turn; sent to the model, never displayed or saved. */
   context?: string;
+  /** Base64 images attached to this turn (vision models, Ollama only); not saved. */
+  images?: string[];
 };
 export type GenerationMetrics = {
   eval_count: number | null;

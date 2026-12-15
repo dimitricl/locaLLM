@@ -55,7 +55,7 @@ export function Topbar({ c }: { c: AppController }) {
             </option>
           </select>
         </label>
-        <span className="connection-status">
+        <span className="connection-status" role="status">
           <span className={`offline-dot ${provider ? "online-dot" : ""}`} />{" "}
           {provider
             ? `${provider} connecté`

@@ -157,5 +157,6 @@ export function useProviders() {
     setConfig,
     provider,
     availableModels,
+    refreshProviders: () => setRefreshTick((tick) => tick + 1),
   };
 }

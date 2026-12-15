@@ -9,6 +9,7 @@ import {
   setConversationTags,
   type ConversationSummary,
 } from "../services/conversations";
+import { buildConversationSummary } from "../lib/chatStream";
 import type { ChatMessage, Provider } from "../types";
 
 interface UseConversationsParams {
@@ -52,20 +53,14 @@ export function useConversations({
 
   useEffect(() => {
     if (!chatMessages.length || !selectedModel) return;
-    const now = new Date().toISOString();
-    const firstUserMessage = chatMessages.find((item) => item.role === "user");
-    const existing = conversationsRef.current.find((item) => item.id === conversationId);
-    const conversation: ConversationSummary = {
+    const conversation = buildConversationSummary({
       id: conversationId,
-      // Keep an existing (possibly renamed) title; only derive one for a new conversation.
-      title: existing?.title || firstUserMessage?.content.slice(0, 60) || "New conversation",
+      messages: chatMessages,
+      existing: conversationsRef.current.find((item) => item.id === conversationId),
       provider: selectedProvider,
       model: selectedModel,
-      pinned: existing?.pinned ?? false,
-      tags: existing?.tags ?? [],
-      created_at: existing?.created_at ?? now,
-      updated_at: now,
-    };
+      now: new Date().toISOString(),
+    });
     const persist = () =>
       saveConversation(conversation, chatMessages)
         .then(() => {

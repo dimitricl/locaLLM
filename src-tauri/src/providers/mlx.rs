@@ -264,6 +264,7 @@ async fn stream_chat(
             ChatMessage {
                 role: "system".to_string(),
                 content: system_prompt.to_string(),
+                images: None,
             },
         );
     }
@@ -415,6 +416,7 @@ mod tests {
         vec![ChatMessage {
             role: "user".into(),
             content: "dis ok".into(),
+            images: None,
         }]
     }
 

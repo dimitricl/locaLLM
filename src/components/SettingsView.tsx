@@ -7,6 +7,7 @@ import {
 } from "../services/secureTools";
 import {} from "./MarkdownMessage";
 import { ThemeSettings } from "./ThemeSettings";
+import { ModelPull } from "./ModelPull";
 import type { AppController } from "../hooks/useAppController";
 
 export function SettingsView({ c }: { c: AppController }) {
@@ -43,6 +44,7 @@ export function SettingsView({ c }: { c: AppController }) {
     handleChooseLocalFile,
     handleReadLocalFile,
     handleRunLocalCommand,
+    refreshProviders,
   } = c;
   return (
     <section className="settings-view">
@@ -200,6 +202,7 @@ export function SettingsView({ c }: { c: AppController }) {
         </button>
         {toolOutput && <pre className="tool-output">{toolOutput}</pre>}
         {toolError && <p className="synthesis-error">{toolError}</p>}
+        <ModelPull ollamaUrl={config.ollamaUrl} onDone={refreshProviders} />
         <label>
           Ollama URL
           <input

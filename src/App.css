@@ -1241,3 +1241,40 @@ h1 {
 .theme-editor .preset-actions {
   flex-wrap: wrap;
 }
+
+.image-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 4px 6px;
+}
+
+.image-attachment {
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.image-attachment img {
+  display: block;
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+}
+
+.message-image {
+  display: block;
+  max-width: 240px;
+  max-height: 180px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+}
+
+.model-pull {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

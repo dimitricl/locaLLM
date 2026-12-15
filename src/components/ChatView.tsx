@@ -1,3 +1,4 @@
+import { isImageFile } from "../hooks/useImageAttachments";
 import { useEffect, useRef, type DragEvent } from "react";
 import "highlight.js/styles/github-dark.css";
 import { Sparkles, Square, Send, RotateCcw, Edit3 } from "lucide-react";
@@ -41,6 +42,9 @@ export function ChatView({ c }: { c: AppController }) {
     setGenerating,
     messageInputRef,
     addDroppedFiles,
+    attachedImages,
+    addImageFiles,
+    removeImage,
     documentError,
     documentNotice,
     documents,
@@ -112,7 +116,17 @@ export function ChatView({ c }: { c: AppController }) {
                       live={generating && index === chatMessages.length - 1}
                     />
                   ) : (
-                    chatMessage.content
+                    <>
+                      {chatMessage.images?.map((image, imageIndex) => (
+                        <img
+                          key={imageIndex}
+                          className="message-image"
+                          src={`data:image/png;base64,${image}`}
+                          alt={`Image jointe ${imageIndex + 1}`}
+                        />
+                      ))}
+                      {chatMessage.content}
+                    </>
                   )}
                   <small className="message-actions">
                     {chatMessage.role === "user" ? (
@@ -212,6 +226,7 @@ export function ChatView({ c }: { c: AppController }) {
           <div className="synthesis-controls">
             <span>Modèle juge</span>
             <select
+              aria-label="Fournisseur du juge"
               value={judgeProvider}
               onChange={(event) => {
                 setJudgeProvider(event.target.value as Provider);
@@ -222,7 +237,11 @@ export function ChatView({ c }: { c: AppController }) {
               <option value="mlx">MLX-LM</option>
               <option value="openai">OpenAI-compatible</option>
             </select>
-            <select value={judgeModel} onChange={(event) => setJudgeModel(event.target.value)}>
+            <select
+              aria-label="Modèle du juge"
+              value={judgeModel}
+              onChange={(event) => setJudgeModel(event.target.value)}
+            >
               <option value="">Use active model when applicable</option>
               {(judgeProvider === "ollama"
                 ? ollama?.models.map((model) => model.name)
@@ -302,9 +321,28 @@ export function ChatView({ c }: { c: AppController }) {
         onDrop={(event: DragEvent<HTMLFormElement>) => {
           event.preventDefault();
           setDragActive(false);
-          void addDroppedFiles(event.dataTransfer.files);
+          const files = Array.from(event.dataTransfer.files);
+          void addImageFiles(files.filter(isImageFile));
+          const others = files.filter((file) => !isImageFile(file));
+          if (others.length) void addDroppedFiles(others);
         }}
       >
+        {attachedImages.length > 0 && (
+          <div className="image-attachments">
+            {attachedImages.map((image, index) => (
+              <button
+                type="button"
+                key={`${index}-${image.length}`}
+                className="image-attachment"
+                aria-label={`Retirer l'image ${index + 1}`}
+                title="Retirer l'image"
+                onClick={() => removeImage(index)}
+              >
+                <img src={`data:image/png;base64,${image}`} alt={`Image jointe ${index + 1}`} />
+              </button>
+            ))}
+          </div>
+        )}
         <textarea
           ref={messageInputRef}
           value={message}
@@ -331,6 +369,19 @@ export function ChatView({ c }: { c: AppController }) {
               onChange={(event) => setComparisonMode(event.target.checked)}
             />{" "}
             Compare
+          </label>
+          <label className="compare-toggle" title="Joindre une image (modèle vision Ollama)">
+            Image
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(event) => {
+                void addImageFiles(Array.from(event.target.files ?? []));
+                event.target.value = "";
+              }}
+            />
           </label>
           <span>Entrée envoyer · Maj+Entrée nouvelle ligne · ⌘/Ctrl+K focus</span>
           <div>
@@ -374,6 +425,7 @@ export function ChatView({ c }: { c: AppController }) {
         <div className="comparison-controls">
           <span>Second model</span>
           <select
+            aria-label="Fournisseur du second modèle"
             value={comparisonProvider}
             onChange={(event) => {
               setComparisonProvider(event.target.value as Provider);
@@ -385,6 +437,7 @@ export function ChatView({ c }: { c: AppController }) {
             <option value="openai">OpenAI-compatible</option>
           </select>
           <select
+            aria-label="Second modèle"
             value={comparisonModel}
             onChange={(event) => setComparisonModel(event.target.value)}
           >

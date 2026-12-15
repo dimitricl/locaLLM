@@ -144,6 +144,16 @@ fn parse_results(body: &str) -> Result<Vec<SearchResult>, String> {
     Ok(results)
 }
 
+/// Skips the navigation chrome: starts at `<main` or `<article` when the page has one.
+fn main_content(html: &str) -> &str {
+    let lower = html.to_ascii_lowercase();
+    ["<main", "<article"]
+        .iter()
+        .filter_map(|tag| lower.find(tag))
+        .min()
+        .map_or(html, |start| &html[start..])
+}
+
 async fn fetch_page_excerpt(client: &Client, url: &str) -> Option<String> {
     let parsed = Url::parse(url).ok()?;
     if !is_public_url(&parsed) {
@@ -171,7 +181,7 @@ async fn fetch_page_excerpt(client: &Client, url: &str) -> Option<String> {
         }
     }
     let html = String::from_utf8_lossy(&bytes);
-    let text = crate::extract::html_to_text(&html);
+    let text = crate::extract::html_to_text(main_content(&html));
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     (!text.is_empty()).then(|| text.chars().take(PAGE_EXCERPT_CHARS).collect())
 }
@@ -272,6 +282,13 @@ mod tests {
             "météo à Toulouse"
         );
         assert_eq!(clean_query(&"a".repeat(1000)).len(), MAX_QUERY_CHARS);
+    }
+
+    #[test]
+    fn main_content_skips_navigation() {
+        let html = "<body><nav>Menu</nav><main><p>Corps</p></main></body>";
+        assert!(main_content(html).starts_with("<main"));
+        assert_eq!(main_content("<p>plain</p>"), "<p>plain</p>");
     }
 
     #[test]

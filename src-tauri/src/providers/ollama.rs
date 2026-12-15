@@ -30,6 +30,9 @@ pub struct OllamaStatus {
 pub struct ChatMessage {
     pub role: String,
     pub content: String,
+    /// Base64 images for vision models (Ollama only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -205,6 +208,113 @@ async fn loaded_models(base_url: &str) -> (Vec<String>, Option<u64>) {
         payload.models.into_iter().map(|model| model.name).collect(),
         Some(memory),
     )
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct PullEvent {
+    model: String,
+    status: String,
+    completed: Option<u64>,
+    total: Option<u64>,
+    done: bool,
+    error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PullChunk {
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    completed: Option<u64>,
+    #[serde(default)]
+    total: Option<u64>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+fn valid_model_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 200
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '.' | '-' | '_' | '/' | '@'))
+}
+
+/// Downloads a model through Ollama (`/api/pull`), reporting progress on `ollama://pull`.
+/// The download cannot be cancelled from the app; Ollama keeps partial layers for a retry.
+#[tauri::command]
+pub async fn ollama_pull(
+    app: AppHandle,
+    model: String,
+    base_url: Option<String>,
+) -> Result<(), String> {
+    let model = model.trim().to_string();
+    if !valid_model_name(&model) {
+        return Err("Nom de modèle invalide (exemple : qwen3:4b)".to_string());
+    }
+    let url = endpoint(
+        &base_url
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| DEFAULT_OLLAMA_URL.to_string()),
+    )?
+    .replace("/api/tags", "/api/pull");
+    let emit = |status: String, completed, total, done, error| {
+        let _ = app.emit(
+            "ollama://pull",
+            PullEvent {
+                model: model.clone(),
+                status,
+                completed,
+                total,
+                done,
+                error,
+            },
+        );
+    };
+    let result = async {
+        let response = Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .build()
+            .map_err(|error| format!("Could not create HTTP client: {error}"))?
+            .post(url)
+            .json(&serde_json::json!({ "model": model, "stream": true }))
+            .send()
+            .await
+            .map_err(|error| format!("Could not connect to Ollama: {error}"))?;
+        if !response.status().is_success() {
+            let status = response.status();
+            let body = response.text().await.unwrap_or_default();
+            return Err(format!("Ollama returned HTTP {status}: {}", body.trim()));
+        }
+        let mut stream = response.bytes_stream();
+        let mut buffer: Vec<u8> = Vec::new();
+        while let Some(chunk) = stream.next().await {
+            buffer.extend_from_slice(
+                &chunk.map_err(|error| format!("Ollama stream error: {error}"))?,
+            );
+            while let Some(newline) = buffer.iter().position(|byte| *byte == b'\n') {
+                let line: Vec<u8> = buffer.drain(..=newline).collect();
+                let line = String::from_utf8_lossy(&line);
+                let line = line.trim();
+                if line.is_empty() {
+                    continue;
+                }
+                let parsed: PullChunk = serde_json::from_str(line)
+                    .map_err(|error| format!("Invalid Ollama NDJSON: {error}"))?;
+                if let Some(error) = parsed.error {
+                    return Err(error);
+                }
+                emit(parsed.status, parsed.completed, parsed.total, false, None);
+            }
+        }
+        Ok(())
+    }
+    .await;
+    match &result {
+        Ok(()) => emit("success".into(), None, None, true, None),
+        Err(error) => emit(String::new(), None, None, true, Some(error.clone())),
+    }
+    result
 }
 
 #[tauri::command]
@@ -446,6 +556,7 @@ mod tests {
             &[ChatMessage {
                 role: "user".into(),
                 content: "hi".into(),
+                images: None,
             }],
             Some(&GenerationOptions {
                 system_prompt: None,
@@ -469,6 +580,7 @@ mod tests {
         let messages = [ChatMessage {
             role: "user".into(),
             content: "hi".into(),
+            images: None,
         }];
         let options = |enable_thinking| GenerationOptions {
             system_prompt: None,
@@ -500,6 +612,7 @@ mod tests {
         let messages = [ChatMessage {
             role: "user".into(),
             content: "hi".into(),
+            images: None,
         }];
         let mut options = GenerationOptions {
             system_prompt: None,
@@ -521,6 +634,15 @@ mod tests {
         options.response_schema = Some(serde_json::json!({ "type": "object" }));
         let payload = build_chat_payload("model", &messages, Some(&options));
         assert_eq!(payload["format"]["type"], "object");
+    }
+
+    #[test]
+    fn validates_model_names() {
+        assert!(super::valid_model_name("qwen3:4b-instruct"));
+        assert!(super::valid_model_name("hf.co/user/model:Q4_K_M"));
+        assert!(!super::valid_model_name(""));
+        assert!(!super::valid_model_name("a b"));
+        assert!(!super::valid_model_name("x;rm -rf"));
     }
 
     #[test]

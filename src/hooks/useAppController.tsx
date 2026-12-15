@@ -4,6 +4,7 @@ import { getGenerationMetrics, type GenerationMetric } from "../services/metrics
 import { stopGeneration } from "../services/ollama";
 import type { SearchResult } from "../services/web";
 import { useChat } from "./useChat";
+import { useImageAttachments } from "./useImageAttachments";
 import { useComparison } from "./useComparison";
 import { useConversations } from "./useConversations";
 import { useDocuments } from "./useDocuments";
@@ -32,6 +33,7 @@ export function useAppController() {
     setConfig,
     provider,
     availableModels,
+    refreshProviders,
   } = useProviders();
   const {
     generationConfig,
@@ -186,6 +188,12 @@ export function useAppController() {
     textarea.style.overflowY = textarea.scrollHeight > maxHeight ? "auto" : "hidden";
   }, [message]);
 
+  const {
+    images: attachedImages,
+    addImageFiles,
+    removeImage,
+    clearImages,
+  } = useImageAttachments(setDocumentError);
   const { requestMetricsRef, sendMessage, editUserMessage, regenerateLastAssistant } = useChat({
     message,
     setMessage,
@@ -200,6 +208,8 @@ export function useAppController() {
     requestIdRef,
     setDocumentError,
     setDocumentNotice,
+    attachedImages,
+    clearImages,
     refreshDocuments: () =>
       void listDocuments()
         .then(setDocuments)
@@ -241,6 +251,9 @@ export function useAppController() {
   ]);
 
   return {
+    attachedImages,
+    addImageFiles,
+    removeImage,
     view,
     setView,
     ...themeState,
@@ -343,6 +356,7 @@ export function useAppController() {
     conversationsRef,
     provider,
     availableModels,
+    refreshProviders,
     sendMessage,
     editUserMessage,
     regenerateLastAssistant,

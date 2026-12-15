@@ -7,7 +7,8 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import { contextCharBudget, toProviderMessages } from "../lib/promptContext";
+import { appendAssistantText, routeChatEvent } from "../lib/chatStream";
+import { buildRetrievalQuery, contextCharBudget, toProviderMessages } from "../lib/promptContext";
 import { recordGenerationMetric } from "../services/metrics";
 import { listenToOllamaChat, startOllamaChat } from "../services/ollama";
 import { listenToMlxChat, startMlxChat, type GenerationOptions } from "../services/mlx";
@@ -37,6 +38,8 @@ interface UseChatParams {
   requestIdRef: MutableRefObject<string>;
   setDocumentError: Dispatch<SetStateAction<string>>;
   setDocumentNotice: Dispatch<SetStateAction<string>>;
+  attachedImages: string[];
+  clearImages: () => void;
   refreshDocuments: () => void;
   selectedDocumentIds: string[];
   config: ProviderConfig;
@@ -72,6 +75,8 @@ export function useChat({
   requestIdRef,
   setDocumentError,
   setDocumentNotice,
+  attachedImages,
+  clearImages,
   refreshDocuments,
   selectedDocumentIds,
   config,
@@ -105,13 +110,7 @@ export function useChat({
       if (!pendingAssistant) return;
       const text = pendingAssistant;
       pendingAssistant = "";
-      setChatMessages((current) => {
-        const last = current[current.length - 1];
-        if (last?.role === "assistant") {
-          return [...current.slice(0, -1), { ...last, content: last.content + text }];
-        }
-        return [...current, { role: "assistant", content: text }];
-      });
+      setChatMessages((current) => appendAssistantText(current, text));
     };
     const handleEvent = (event: {
       request_id: string;
@@ -122,13 +121,13 @@ export function useChat({
       metrics?: GenerationMetrics;
     }) => {
       const comparisonSlot = comparisonRequestsRef.current.get(event.request_id);
-      if (
-        event.request_id !== requestIdRef.current &&
-        event.request_id !== synthesisRequestRef.current &&
-        comparisonSlot === undefined
-      )
-        return;
-      if (event.request_id === synthesisRequestRef.current) {
+      const route = routeChatEvent(event.request_id, {
+        chat: requestIdRef.current,
+        synthesis: synthesisRequestRef.current,
+        comparison: comparisonRequestsRef.current,
+      });
+      if (route === "ignore") return;
+      if (route === "synthesis") {
         if (event.error) setSynthesis(`Error: ${event.error}`);
         else if (event.content) {
           synthesisBufferRef.current += event.content;
@@ -246,10 +245,23 @@ export function useChat({
     synthesisRequestRef,
   ]);
 
-  async function sendMessage(event?: FormEvent, override?: string, baseMessages = chatMessages) {
+  async function sendMessage(
+    event?: FormEvent,
+    override?: string,
+    baseMessages = chatMessages,
+    imagesOverride?: string[],
+  ) {
     event?.preventDefault();
     const content = (override ?? message).trim();
     if (!content || !selectedModel || generating || (comparisonMode && !comparisonModel)) return;
+    const images = imagesOverride ?? attachedImages;
+    if (
+      images.length &&
+      (selectedProvider !== "ollama" || (comparisonMode && comparisonProvider !== "ollama"))
+    ) {
+      setDocumentError("Les images ne sont gérées que par Ollama (fournisseur et second modèle).");
+      return;
+    }
     const nextRequestId = crypto.randomUUID();
     let documentContext = "";
     setDocumentError("");
@@ -258,7 +270,7 @@ export function useChat({
       try {
         const retrieval = await retrieveDocumentContext(
           selectedDocumentIds,
-          content,
+          buildRetrievalQuery(content, baseMessages),
           config.ollamaUrl,
         );
         documentContext = retrieval.context;
@@ -287,7 +299,7 @@ export function useChat({
       });
       const fitted = documentContext.length > budget;
       contexts.push(
-        `Contexte des documents locaux sélectionnés. Utilise-le comme source, et indique le nom du document lorsque pertinent :${fitted ? documentContext.slice(0, budget) : documentContext}`,
+        `Contexte des documents locaux sélectionnés. Utilise-le comme source et cite tes sources sous la forme [nom du document, passage N] ; si la réponse n'y figure pas, dis-le au lieu d'inventer :${fitted ? documentContext.slice(0, budget) : documentContext}`,
       );
       if (fitted)
         setDocumentNotice((current) =>
@@ -321,9 +333,13 @@ export function useChat({
     }
     const context = contexts.join("\n\n") || undefined;
 
-    const nextMessages = [...baseMessages, { role: "user" as const, content, context }];
+    const nextMessages = [
+      ...baseMessages,
+      { role: "user" as const, content, context, images: images.length ? images : undefined },
+    ];
     const providerMessages = toProviderMessages(nextMessages);
     setChatMessages(nextMessages);
+    clearImages();
     setReasoning("");
     setMetrics(null);
     setMessage("");
@@ -438,7 +454,7 @@ export function useChat({
     if (!lastUser) return;
     const base = chatMessages.slice(0, lastUser.index);
     setChatMessages(base);
-    void sendMessage(undefined, lastUser.item.content, base);
+    void sendMessage(undefined, lastUser.item.content, base, lastUser.item.images ?? []);
   }
 
   return { requestMetricsRef, sendMessage, editUserMessage, regenerateLastAssistant };
