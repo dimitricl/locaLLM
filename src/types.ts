@@ -12,7 +12,12 @@ export type ProviderConfig = {
 };
 export type GenerationConfig = GenerationPresetConfig;
 
-export type ChatMessage = { role: "user" | "assistant"; content: string };
+export type ChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+  /** Retrieved document/web context for this turn; sent to the model, never displayed or saved. */
+  context?: string;
+};
 export type GenerationMetrics = {
   eval_count: number | null;
   eval_duration_ns: number | null;

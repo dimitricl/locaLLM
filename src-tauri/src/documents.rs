@@ -612,6 +612,33 @@ fn format_context(passages: &[&Passage]) -> String {
     result
 }
 
+/// Reciprocal rank fusion of the semantic scores (all passages) and the BM25 scores (only the
+/// passages sharing a word with the query). Returns strictly positive scores.
+fn fuse_rankings(semantic: &[f32], keyword: &[f32]) -> Vec<f32> {
+    const RRF_K: f32 = 60.0;
+    let ranks = |scores: &[f32], keep: fn(f32) -> bool| -> Vec<Option<usize>> {
+        let mut order: Vec<usize> = (0..scores.len()).filter(|&i| keep(scores[i])).collect();
+        order.sort_by(|&a, &b| {
+            scores[b]
+                .partial_cmp(&scores[a])
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let mut ranks = vec![None; scores.len()];
+        for (rank, index) in order.into_iter().enumerate() {
+            ranks[index] = Some(rank);
+        }
+        ranks
+    };
+    let semantic_ranks = ranks(semantic, |_| true);
+    let keyword_ranks = ranks(keyword, |score| score > 0.0);
+    (0..semantic.len())
+        .map(|i| {
+            let term = |rank: Option<usize>| rank.map_or(0.0, |r| 1.0 / (RRF_K + r as f32 + 1.0));
+            term(semantic_ranks[i]) + term(keyword_ranks[i])
+        })
+        .collect()
+}
+
 fn top_by_score<'a>(passages: &'a [Passage], scores: &[f32]) -> Vec<&'a Passage> {
     let mut ranked: Vec<(f32, &Passage)> = scores
         .iter()
@@ -724,9 +751,9 @@ where
         .iter()
         .map(|p| cosine_similarity(&query_vector, p.embedding.as_deref().unwrap_or(&[])))
         .collect();
-    // Cosine can be <= 0 for unrelated text; keep the best passages regardless.
-    let shifted: Vec<f32> = scores.iter().map(|score| score + 1.0).collect();
-    let top = top_by_score(&passages, &shifted);
+    // Hybrid: embeddings catch paraphrases, BM25 catches exact names and numbers.
+    let fused = fuse_rankings(&scores, &bm25_scores(&passages, query));
+    let top = top_by_score(&passages, &fused);
     Ok(Retrieval {
         context: format_context(&top),
         mode: "embeddings".into(),
@@ -857,6 +884,20 @@ mod tests {
         let chunks = chunk_text(&text, 800, 150);
         assert!(chunks.len() >= 6);
         assert!(chunks.iter().all(|chunk| chunk.chars().count() <= 800));
+    }
+
+    #[test]
+    fn fusion_promotes_a_passage_ranked_well_by_both_signals() {
+        // Passage 2 is only 2nd semantically but the sole keyword match.
+        let fused = fuse_rankings(&[0.9, 0.5, 0.8, 0.1], &[0.0, 0.0, 3.0, 0.0]);
+        assert!(fused.iter().all(|score| *score > 0.0));
+        let best = fused
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+            .unwrap()
+            .0;
+        assert_eq!(best, 2);
     }
 
     #[test]

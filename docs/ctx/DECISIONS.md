@@ -9,3 +9,8 @@
 - 2026-12-01: RAG stores passages + f32 blob embeddings in SQLite, embeds lazily with a time budget, and reports its mode (embeddings/keywords) to the UI — whole-document vectors returned the start of long files and failed silently.
 - 2026-12-01: Autosave keeps the existing title/created_at (rename was overwritten); caveat: if the conversation is absent from the search-filtered sidebar list, the title is derived again.
 - 2026-12-01: Judge prompt puts scores before the synthesis and includes the question; judge ignores chat sampling settings (judgeOptions) — measured on live Ollama, see PROJECT_STATUS.
+- 2026-12-14: Colors are CSS variables; custom themes set 5 base colors (+ computed accent contrast) and CSS derives the rest; stored in localStorage — code blocks stay dark to match highlight.js `github-dark`.
+- 2026-12-14: Catppuccin and other palettes are templates that create an editable copy, not fixed dropdown entries.
+- 2026-12-15: Retrieved doc/web context lives in `ChatMessage.context` and is attached only to the last user turn — it used to be concatenated into the stored message (bloated history, broke regenerate/edit, overflowed the 4096 window).
+- 2026-12-15: Retrieval fuses cosine and BM25 ranks (RRF k=60) so exact names/numbers still match; web search only fetches public hosts (redirects checked) and marks fetched content as untrusted in the prompt.
+- 2026-12-15: Embedding model is a runtime setting (`set_embedding_model`, static in `documents.rs`); passages embedded with another model are re-embedded lazily.

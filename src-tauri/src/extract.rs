@@ -273,12 +273,30 @@ fn decode_entities(text: &str) -> String {
     out
 }
 
-fn html_to_text(html: &str) -> String {
+/// Byte offset of the next `<tag` opening in `lower`, ignoring longer names (`<header` vs `<head`).
+fn find_open_tag(lower: &str, tag: &str) -> Option<usize> {
+    let needle = format!("<{tag}");
+    let mut from = 0;
+    while let Some(offset) = lower[from..].find(&needle) {
+        let start = from + offset;
+        let after = lower.as_bytes().get(start + needle.len()).copied();
+        if matches!(
+            after,
+            None | Some(b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r')
+        ) {
+            return Some(start);
+        }
+        from = start + needle.len();
+    }
+    None
+}
+
+pub(crate) fn html_to_text(html: &str) -> String {
     let mut cleaned = html.to_string();
     for tag in ["script", "style", "noscript", "head"] {
         loop {
             let lower = cleaned.to_ascii_lowercase();
-            let Some(start) = lower.find(&format!("<{tag}")) else {
+            let Some(start) = find_open_tag(&lower, tag) else {
                 break;
             };
             let end = lower[start..]
@@ -419,6 +437,15 @@ mod tests {
     fn html_ignores_scripts_and_decodes_entities() {
         let html = "<html><head><title>T</title></head><body><script>x()</script><p>A &amp; B</p><p>C</p></body></html>";
         assert_eq!(extract_text("a.html", html.as_bytes()).unwrap(), "A & B\nC");
+    }
+
+    #[test]
+    fn html_header_element_does_not_swallow_the_page() {
+        let text = html_to_text(
+            "<html><head><title>t</title></head><body><header>Menu</header><p>Corps</p></body></html>",
+        );
+        assert!(text.contains("Menu") && text.contains("Corps"), "{text}");
+        assert!(!text.contains('<'), "{text}");
     }
 
     #[test]
