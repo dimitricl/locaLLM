@@ -55,7 +55,11 @@ export function ChatView({ c }: { c: AppController }) {
   const stickToBottom = useRef(true);
   const onScroll = () => {
     const el = scrollRef.current;
-    if (el) stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    if (el) stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  };
+  // Any upward gesture stops following the stream at once; reaching the bottom again resumes it.
+  const stopFollowing = () => {
+    stickToBottom.current = false;
   };
   // Follow the stream unless the user scrolled up to read.
   useEffect(() => {
@@ -64,7 +68,19 @@ export function ChatView({ c }: { c: AppController }) {
   }, [chatMessages, comparisonResults, synthesis, comparisonScores, reasoning]);
   return (
     <section className="chat-view">
-      <div className="chat-scroll" ref={scrollRef} onScroll={onScroll}>
+      <div
+        className="chat-scroll"
+        ref={scrollRef}
+        onScroll={onScroll}
+        onWheel={(event) => {
+          if (event.deltaY < 0) stopFollowing();
+        }}
+        onTouchMove={stopFollowing}
+        onPointerDown={(event) => {
+          // A press on the scrollbar itself (not on content) is a manual scroll.
+          if (event.target === event.currentTarget) stopFollowing();
+        }}
+      >
         {chatMessages.length === 0 && comparisonResults.length === 0 && (
           <div className="empty-chat">
             <div className="empty-icon">

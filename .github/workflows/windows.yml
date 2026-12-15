@@ -1,0 +1,42 @@
+name: Windows build
+
+# Experimental: the app is developed and tested on macOS only. This produces an unsigned
+# NSIS installer; the MLX-LM provider is macOS-specific and will not work there.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build installer
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # On a tag push, attach the installer to a draft release; manual runs only upload artifacts.
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseName: ${{ github.ref_type == 'tag' && format('locallm {0}', github.ref_name) || '' }}
+          releaseDraft: true
+          args: --bundles nsis
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: locallm-windows-nsis
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
