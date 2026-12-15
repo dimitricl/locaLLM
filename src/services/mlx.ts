@@ -18,6 +18,8 @@ export type GenerationOptions = {
   seed?: number;
   context_length?: number;
   enable_thinking?: boolean;
+  /** JSON schema for structured output (Ollama only; other providers ignore it). */
+  response_schema?: Record<string, unknown>;
 };
 
 export function getMlxStatus(baseUrl?: string): Promise<MlxStatus> {

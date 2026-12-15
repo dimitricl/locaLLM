@@ -36,6 +36,7 @@ interface UseChatParams {
   requestIdRef: MutableRefObject<string>;
   setDocumentError: Dispatch<SetStateAction<string>>;
   setDocumentNotice: Dispatch<SetStateAction<string>>;
+  refreshDocuments: () => void;
   selectedDocumentIds: string[];
   config: ProviderConfig;
   generationConfig: GenerationConfig;
@@ -70,6 +71,7 @@ export function useChat({
   requestIdRef,
   setDocumentError,
   setDocumentNotice,
+  refreshDocuments,
   selectedDocumentIds,
   config,
   generationConfig,
@@ -260,6 +262,8 @@ export function useChat({
           config.ollamaUrl,
         );
         documentContext = retrieval.context;
+        // Retrieval may backfill passage embeddings; reload indexed counts.
+        refreshDocuments();
         const label =
           retrieval.mode === "embeddings"
             ? `Documents : ${retrieval.passages} passage(s) trouvés par recherche sémantique.`

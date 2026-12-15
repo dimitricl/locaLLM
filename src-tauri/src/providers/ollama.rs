@@ -43,12 +43,24 @@ pub struct GenerationOptions {
     pub seed: Option<u64>,
     pub context_length: Option<u32>,
     pub enable_thinking: Option<bool>,
+    /// JSON schema passed as Ollama `format` (structured output), e.g. for the comparison judge.
+    #[serde(default)]
+    pub response_schema: Option<Value>,
+}
+
+/// Streamed assistant message: thinking models send `thinking` tokens with an empty `content`.
+#[derive(Debug, Default, Deserialize)]
+struct ChunkMessage {
+    #[serde(default)]
+    content: String,
+    #[serde(default)]
+    thinking: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct ChatChunk {
     #[serde(default)]
-    message: Option<ChatMessage>,
+    message: Option<ChunkMessage>,
     #[serde(default)]
     done: bool,
     #[serde(default)]
@@ -67,6 +79,7 @@ struct ChatChunk {
 struct ChatEvent {
     request_id: String,
     content: String,
+    reasoning: Option<String>,
     done: bool,
     error: Option<String>,
     metrics: Option<GenerationMetrics>,
@@ -272,6 +285,7 @@ pub async fn ollama_chat(
             ChatEvent {
                 request_id,
                 content: String::new(),
+                reasoning: None,
                 done: true,
                 error: Some(error.clone()),
                 metrics: None,
@@ -338,14 +352,13 @@ async fn stream_chat(
             if let Some(error) = parsed.error {
                 return Err(error);
             }
+            let message = parsed.message.unwrap_or_default();
             app.emit(
                 "ollama://chat",
                 ChatEvent {
                     request_id: request_id.clone(),
-                    content: parsed
-                        .message
-                        .map(|message| message.content)
-                        .unwrap_or_default(),
+                    content: message.content,
+                    reasoning: message.thinking.filter(|text| !text.is_empty()),
                     done: parsed.done,
                     error: None,
                     metrics: if parsed.done {
@@ -406,6 +419,9 @@ fn build_chat_payload(
     if let Some(think) = options.and_then(|options| options.enable_thinking) {
         payload["think"] = Value::from(think);
     }
+    if let Some(schema) = options.and_then(|options| options.response_schema.as_ref()) {
+        payload["format"] = schema.clone();
+    }
     payload
 }
 
@@ -441,6 +457,7 @@ mod tests {
                 seed: None,
                 context_length: Some(4096),
                 enable_thinking: None,
+                response_schema: None,
             }),
         );
         assert!(payload["options"].get("repeat_penalty").is_none());
@@ -463,6 +480,7 @@ mod tests {
             seed: None,
             context_length: None,
             enable_thinking,
+            response_schema: None,
         };
         let off = build_chat_payload("model", &messages, Some(&options(Some(false))));
         assert_eq!(off["think"], false);
@@ -475,6 +493,34 @@ mod tests {
                 .get("think")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn sends_format_only_with_response_schema() {
+        let messages = [ChatMessage {
+            role: "user".into(),
+            content: "hi".into(),
+        }];
+        let mut options = GenerationOptions {
+            system_prompt: None,
+            temperature: None,
+            max_tokens: None,
+            top_p: None,
+            presence_penalty: None,
+            frequency_penalty: None,
+            seed: None,
+            context_length: None,
+            enable_thinking: None,
+            response_schema: None,
+        };
+        assert!(
+            build_chat_payload("model", &messages, Some(&options))
+                .get("format")
+                .is_none()
+        );
+        options.response_schema = Some(serde_json::json!({ "type": "object" }));
+        let payload = build_chat_payload("model", &messages, Some(&options));
+        assert_eq!(payload["format"]["type"], "object");
     }
 
     #[test]

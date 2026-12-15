@@ -153,6 +153,27 @@ Réponse 2 :
 ${second}`;
 }
 
+const SCORE_SCHEMA = {
+  type: "object",
+  properties: {
+    accuracy: { type: "integer", minimum: 0, maximum: 10 },
+    length_relevance: { type: "integer", minimum: 0, maximum: 10 },
+    sources: { type: "integer", minimum: 0, maximum: 10 },
+    hallucination_risk: { type: "integer", minimum: 0, maximum: 10 },
+  },
+  required: ["accuracy", "length_relevance", "sources", "hallucination_risk"],
+};
+
+/** Ollama structured-output schema; property order keeps scores before the synthesis. */
+export const JUDGE_RESPONSE_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    scores: { type: "array", items: SCORE_SCHEMA, minItems: 2, maxItems: 2 },
+    synthesis: { type: "string" },
+  },
+  required: ["scores", "synthesis"],
+};
+
 /** Judge sampling: ignore the user's chat system prompt/seed/thinking and leave room for the JSON. */
 export function judgeOptions<T extends GenerationOptions>(base: T): T {
   return {
@@ -161,6 +182,7 @@ export function judgeOptions<T extends GenerationOptions>(base: T): T {
     temperature: 0.1,
     seed: undefined,
     enable_thinking: false,
+    response_schema: JUDGE_RESPONSE_SCHEMA,
     max_tokens: Math.max(base.max_tokens ?? 0, 1200),
   };
 }

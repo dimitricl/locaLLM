@@ -1,6 +1,7 @@
 use crate::database::connection;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
+use std::sync::RwLock;
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
@@ -14,7 +15,27 @@ const EMBED_BATCH: usize = 32;
 /// Time spent embedding passages when a document is imported; the rest is backfilled at question time.
 const IMPORT_EMBED_BUDGET: Duration = Duration::from_secs(90);
 const RETRIEVE_EMBED_BUDGET: Duration = Duration::from_secs(60);
-const EMBEDDING_MODEL: &str = "embeddinggemma-2:740m-mxfp8";
+const DEFAULT_EMBEDDING_MODEL: &str = "embeddinggemma-2:740m-mxfp8";
+/// User-selected Ollama embedding model; passages embedded with another model are re-embedded.
+static EMBEDDING_MODEL: RwLock<Option<String>> = RwLock::new(None);
+
+fn embedding_model() -> String {
+    EMBEDDING_MODEL
+        .read()
+        .ok()
+        .and_then(|model| model.clone())
+        .unwrap_or_else(|| DEFAULT_EMBEDDING_MODEL.to_string())
+}
+
+#[tauri::command]
+pub fn set_embedding_model(model: Option<String>) {
+    let model = model
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    if let Ok(mut current) = EMBEDDING_MODEL.write() {
+        *current = model;
+    }
+}
 const DEFAULT_OLLAMA_URL: &str = "http://127.0.0.1:11434";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -107,7 +128,7 @@ fn list_documents_in(connection: &Connection) -> Result<Vec<DocumentSummary>, St
         )
         .map_err(|error| format!("Could not prepare document query: {error}"))?;
     statement
-        .query_map([EMBEDDING_MODEL], |row| {
+        .query_map([embedding_model()], |row| {
             Ok(DocumentSummary {
                 id: row.get(0)?,
                 name: row.get(1)?,
@@ -341,6 +362,7 @@ fn load_passages(connection: &Connection, ids: &[String]) -> Result<Vec<Passage>
              WHERE c.document_id = ?1 ORDER BY c.idx",
         )
         .map_err(|error| error.to_string())?;
+    let current_model = embedding_model();
     let mut passages = Vec::new();
     for id in ids {
         let rows = statement
@@ -348,7 +370,7 @@ fn load_passages(connection: &Connection, ids: &[String]) -> Result<Vec<Passage>
                 let blob: Option<Vec<u8>> = row.get(4)?;
                 let model: Option<String> = row.get(5)?;
                 let embedding = match (blob, model) {
-                    (Some(blob), Some(model)) if model == EMBEDDING_MODEL => {
+                    (Some(blob), Some(model)) if model == current_model => {
                         Some(blob_to_vector(&blob))
                     }
                     _ => None,
@@ -388,13 +410,14 @@ async fn embed_batch(base_url: &str, texts: &[String]) -> Result<Vec<Vec<f32>>, 
     let response = client
         .post(format!("{}/api/embed", base_url.trim_end_matches('/')))
         .timeout(Duration::from_secs(60))
-        .json(&serde_json::json!({ "model": EMBEDDING_MODEL, "input": texts }))
+        .json(&serde_json::json!({ "model": embedding_model(), "input": texts }))
         .send()
         .await
         .map_err(|error| format!("Ollama injoignable ({error})"))?;
     if !response.status().is_success() {
         return Err(format!(
-            "le modèle d'embedding {EMBEDDING_MODEL} est refusé par Ollama (HTTP {})",
+            "le modèle d'embedding {} est refusé par Ollama (HTTP {})",
+            embedding_model(),
             response.status()
         ));
     }
@@ -444,7 +467,7 @@ where
             )
             .map_err(|error| error.to_string())?;
         let rows = statement
-            .query_map([EMBEDDING_MODEL], |row| {
+            .query_map([embedding_model()], |row| {
                 Ok((row.get(0)?, row.get::<_, i64>(1)? as usize, row.get(2)?))
             })
             .map_err(|error| error.to_string())?;
@@ -474,7 +497,7 @@ where
                      WHERE document_id = ?3 AND idx = ?4",
                     rusqlite::params![
                         vector_to_blob(vector),
-                        EMBEDDING_MODEL,
+                        embedding_model(),
                         document_id,
                         *index as i64
                     ],

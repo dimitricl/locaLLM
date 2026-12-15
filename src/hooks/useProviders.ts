@@ -1,3 +1,4 @@
+import { setEmbeddingModel } from "../services/documents";
 import { useEffect, useMemo, useState } from "react";
 import { getOllamaStatus, type OllamaStatus } from "../services/ollama";
 import { getMlxStatus, type MlxStatus } from "../services/mlx";
@@ -26,6 +27,10 @@ export function useProviders() {
           openaiKey: "",
         };
   });
+
+  useEffect(() => {
+    void setEmbeddingModel(config.embeddingModel ?? "").catch(() => undefined);
+  }, [config.embeddingModel]);
 
   useEffect(() => {
     localStorage.setItem("locallm-selected-provider", selectedProvider);

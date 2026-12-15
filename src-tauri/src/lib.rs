@@ -35,6 +35,7 @@ pub fn run() {
             documents::import_document,
             extract::extract_document_text,
             documents::delete_document,
+            documents::set_embedding_model,
             documents::retrieve_document_context,
             web::web_search,
             secure_tools::get_local_tools_config,

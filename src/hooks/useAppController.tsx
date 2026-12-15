@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { listDocuments } from "../services/documents";
 import { getGenerationMetrics, type GenerationMetric } from "../services/metrics";
 import { stopGeneration } from "../services/ollama";
 import type { SearchResult } from "../services/web";
@@ -199,6 +200,10 @@ export function useAppController() {
     requestIdRef,
     setDocumentError,
     setDocumentNotice,
+    refreshDocuments: () =>
+      void listDocuments()
+        .then(setDocuments)
+        .catch(() => undefined),
     selectedDocumentIds,
     config,
     generationConfig,

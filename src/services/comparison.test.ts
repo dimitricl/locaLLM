@@ -1,9 +1,11 @@
+import type { GenerationOptions } from "./mlx";
 import { describe, expect, it } from "vitest";
 import {
   buildJudgePrompt,
   judgeOptions,
   judgeWarnings,
   parseComparisonJudgeResponse,
+  JUDGE_RESPONSE_SCHEMA,
 } from "./comparison";
 
 const entry = (accuracy: number) => ({
@@ -80,7 +82,7 @@ describe("judge prompt and options", () => {
   });
 
   it("ignores the chat system prompt, thinking and seed, and keeps room for the JSON", () => {
-    const options = judgeOptions({
+    const options = judgeOptions<GenerationOptions>({
       system_prompt: "Réponds en pirate",
       temperature: 1.2,
       max_tokens: 300,
@@ -92,6 +94,7 @@ describe("judge prompt and options", () => {
     expect(options.seed).toBeUndefined();
     expect(options.max_tokens).toBe(1200);
     expect(options.top_p).toBe(0.5);
+    expect(options.response_schema).toBe(JUDGE_RESPONSE_SCHEMA);
     expect(judgeOptions({ max_tokens: 4000 }).max_tokens).toBe(4000);
   });
 });

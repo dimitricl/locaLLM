@@ -22,6 +22,8 @@ export type Retrieval = {
 export const listDocuments = () => invoke<DocumentSummary[]>("list_documents");
 export const importDocument = (id: string, name: string, content: string, baseUrl?: string) =>
   invoke<DocumentSummary>("import_document", { id, name, content, baseUrl });
+export const setEmbeddingModel = (model: string) =>
+  invoke<void>("set_embedding_model", { model: model.trim() || null });
 export const deleteDocument = (id: string) => invoke<void>("delete_document", { id });
 export const retrieveDocumentContext = (selectedIds: string[], query: string, baseUrl?: string) =>
   invoke<Retrieval>("retrieve_document_context", { selectedIds, query, baseUrl });

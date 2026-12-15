@@ -7,6 +7,8 @@ export type ProviderConfig = {
   mlxUrl: string;
   openaiUrl: string;
   openaiKey: string;
+  /** Ollama embedding model for document search; empty = built-in default. */
+  embeddingModel?: string;
 };
 export type GenerationConfig = GenerationPresetConfig;
 

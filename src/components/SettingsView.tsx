@@ -208,6 +208,14 @@ export function SettingsView({ c }: { c: AppController }) {
           />
         </label>
         <label>
+          Modèle d'embedding Ollama (recherche dans les documents)
+          <input
+            value={config.embeddingModel ?? ""}
+            placeholder="embeddinggemma-2:740m-mxfp8"
+            onChange={(event) => setConfig({ ...config, embeddingModel: event.target.value })}
+          />
+        </label>
+        <label>
           MLX-LM URL
           <input
             value={config.mlxUrl}
