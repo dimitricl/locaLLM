@@ -15,4 +15,4 @@ jobs:
           persist-credentials: false
       - uses: dimitricl/sentinelle-ci@v1
         with:
-          fail-on: none
+          fail-on: high
